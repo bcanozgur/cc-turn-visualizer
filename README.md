@@ -2,7 +2,7 @@
 
 **Watch every turn of Claude Code travel to Claude and back, live, beside your chat.**
 
-[![Claude Code mod](https://img.shields.io/badge/Claude_Code-mod-d97757)](https://code.claude.com/docs/en/plugins/mods/overview) [![Version](https://img.shields.io/badge/version-0.13.2-2c84db)](.claude-plugin/plugin.json) [![License: MIT](https://img.shields.io/badge/license-MIT-3fa877)](LICENSE)
+[![Claude Code mod](https://img.shields.io/badge/Claude_Code-mod-d97757)](https://code.claude.com/docs/en/plugins/mods/overview) [![Version](https://img.shields.io/badge/version-0.13.2-2c84db)](CHANGELOG.md) [![License: MIT](https://img.shields.io/badge/license-MIT-3fa877)](LICENSE)
 
 You type one prompt, and Claude Code may talk to Claude ten times before it answers. This [mod](https://code.claude.com/docs/en/plugins/mods/overview) shows each of those turns as it happens: what goes to Claude, what comes back, what runs on your machine in between, and what fills your context window.
 
@@ -174,6 +174,8 @@ claude plugin validate --strict . && claude plugin test .
 | `hooks/size.ts` | The sizes the pane and its scene share |
 | `hooks/source.ts` | Reads the new lines of the transcript files |
 | `hooks/parser.js` | Transcript to turns, shared with `turns.html` |
+
+Bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
