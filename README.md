@@ -6,9 +6,9 @@
 
 You type one prompt, and Claude Code may talk to Claude ten times before it answers. This [mod](https://code.claude.com/docs/en/plugins/mods/overview) shows each of those turns as it happens: what goes to Claude, what comes back, what runs on your machine in between, and what fills your context window.
 
-<img src="docs/demo.gif" alt="A real session in the terminal: Claude fixes a failing test while the pane beside the chat shows blocks moving between the Claude server, your machine and the queue" width="900">
+<img src="docs/demo.gif" alt="A real session in the terminal: Claude fixes a bug and runs the tests while the pane beside the chat shows blocks moving between the Claude server, your machine and the queue, with a caption for each step" width="900">
 
-*A real session, at its own speed, in Dynamic view. The tests are running when a message is added: it waits in the queue, then flies up to Claude with the test result on the next turn. The pane opens in a [calmer view](#calm-view-and-dynamic-view), where nothing flies.*
+*A real session in Dynamic view, slowed down a little, with captions added and one wait cut short. The tests are running when a second message is typed: it waits in the queue, then goes up to Claude with the test result on the next turn. The pane opens in a [calmer view](#calm-view-and-dynamic-view), where nothing flies.*
 
 ## Install
 
@@ -61,9 +61,9 @@ Open an old session with `--resume` or `/resume` and the pane shows where it sto
 
 When you run `/compact`, or Claude Code compacts by itself, the pane shows what happens to your conversation:
 
-<img src="docs/compact.gif" alt="A compaction in the terminal: the conversation splits into messages, replies and tool results, folds into one summary, the context bar drains from 53% to 39%, and the summary moves down to your machine" width="440">
+<img src="docs/compact.gif" alt="A compaction in the terminal: the conversation splits into messages, replies and tool results, folds into one summary, the context bar drains from 37% to 8%, and the summary moves down to your machine" width="440">
 
-*A real compaction of a short conversation, at its own speed.*
+*A real compaction, at its own speed: 147k tokens become about 33k.*
 
 1. **Everything goes up once more**, sorted into your messages, Claude's replies and tool results, with a request to sum it all up. If you gave `/compact` a focus, that goes along.
 2. **It folds into one summary**, and the context bar drains to what is left. Until then, small pieces fall from the stripe of each block down into the summary, each in the color of its block. Once it is written, the blocks follow, the lowest one first.
