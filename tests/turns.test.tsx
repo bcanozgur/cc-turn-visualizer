@@ -341,15 +341,17 @@ function world(on: On, files: Record<string, string>, agents: { id: string; stat
   on('env.get', (_, e) => ({ value: env[e.name] }) as never)
   on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200_000 }, rateLimits: [] } }) as never)
   on('agent.list', () => ({ value: agents }) as never)
-  on('fs.exists', (_, e) => ({ value: Object.keys(files).some(f => f === e.path || f.startsWith(e.path + '/')) }))
+  // Windows puts a drive before a path and turns its slashes round
+  const pathOf = (e: { path: string }) => e.path.replace(/^[a-z]:/i, '').replaceAll('\\', '/')
+  on('fs.exists', (_, e) => ({ value: Object.keys(files).some(f => f === pathOf(e) || f.startsWith(pathOf(e) + '/')) }))
   let stats = 0
-  on('fs.stat', (_, e) => ({ value: ++stats &&  { kind: 'file', size: new TextEncoder().encode(files[e.path]).length, mtimeMs: 1 } }) as never)
+  on('fs.stat', (_, e) => ({ value: ++stats &&  { kind: 'file', size: new TextEncoder().encode(files[pathOf(e)]).length, mtimeMs: 1 } }) as never)
   on('fs.list', (_, e) => ({
-    value: Object.keys(files).filter(f => f.startsWith(e.path + '/')).map(f => ({ name: f.slice(e.path.length + 1), kind: 'file', size: new TextEncoder().encode(files[f]).length, mtimeMs: 1, isLink: false })),
+    value: Object.keys(files).filter(f => f.startsWith(pathOf(e) + '/')).map(f => ({ name: f.slice(pathOf(e).length + 1), kind: 'file', size: new TextEncoder().encode(files[f]).length, mtimeMs: 1, isLink: false })),
   }) as never)
   on('fs.read', (_, e) => {
-    reads.push(e.path + '@' + (e.offset ?? 0))
-    const bytes = new TextEncoder().encode(files[e.path])
+    reads.push(pathOf(e) + '@' + (e.offset ?? 0))
+    const bytes = new TextEncoder().encode(files[pathOf(e)])
     return { value: new TextDecoder().decode(bytes.slice(e.offset ?? 0, (e.offset ?? 0) + (e.length ?? bytes.length))) }
   })
   return { clock, reads, files, kept, at, env, stats: () => stats, isShown: () => isPaneOpen }
