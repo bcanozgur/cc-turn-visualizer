@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code, turn by turn</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --pane: #fafaf8; --ink: #1e1e1e; --ink-2: #5c5c57; --line: #e0e0dc;
+  --cached: #e8e8e4; --cached-ink: #62625c; --cached-line: #cfcfc9;
+  --new: #fceee0; --new-line: #d4a27f; --new-ink: #8c5630; --new-strong: #b0703f;
+  --claude: #d4e4d8; --claude-line: #8fb59a; --claude-ink: #2c5638;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b19; --pane: #22221f; --ink: #ecece7; --ink-2: #a9a9a1; --line: #3a3a36;
+    --cached: #34342f; --cached-ink: #adada4; --cached-line: #4b4b45;
+    --new: #3e2b1c; --new-line: #a87549; --new-ink: #e8b088; --new-strong: #dd9560;
+    --claude: #24392b; --claude-line: #55805f; --claude-ink: #b2d8bd;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--new-strong); outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; padding: 9px 20px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 14px; font-weight: 600; margin: 0; }
+#model, #totals { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+#totals { margin-left: auto; }
+.btn { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
+.btn:hover { background: var(--pane); border-color: var(--ink-2); }
+
+main { display: grid; grid-template-columns: minmax(260px, 32%) minmax(0, 1fr); min-height: 0; }
+#conv { overflow-y: auto; min-width: 0; padding: 16px 20px 32px; background: var(--pane); border-right: 1px solid var(--line); font: 12.5px/1.55 var(--mono); }
+.say { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); padding: 3px 6px; margin: 0 -6px; border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.say.user { background: var(--cached); margin-top: 14px; margin-bottom: 8px; padding-block: 6px; }
+.say.user:first-child { margin-top: 0; }
+.say.queued { color: var(--ink-2); background: none; outline: 1.5px dashed var(--new-line); outline-offset: -1px; }
+.say.steer { background: var(--new); }
+.say.dim { color: var(--ink-2); }
+.say.out { margin-left: 1.1em; color: var(--ink-2); }
+.say b { font-weight: 600; }
+
+#right { display: grid; grid-template-rows: auto auto minmax(110px, 1fr); min-height: 0; min-width: 0; overflow-y: auto; padding: 18px 24px 0; }
+#now { min-height: 84px; }
+#now strong { display: block; font-size: 20px; line-height: 1.3; font-weight: 600; margin-bottom: 3px; text-wrap: balance; }
+#now span { color: var(--ink-2); max-width: 68ch; display: block; text-wrap: pretty; }
+
+.band { border-radius: 10px; padding: 10px 14px 12px; min-height: 146px; }
+.band h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; display: flex; gap: 8px; }
+.band h2 span { font-weight: 400; color: var(--ink-2); }
+#claude { min-height: 212px; border: 2px dashed var(--line); transition: border-color .25s; }
+#claude.on { border-color: var(--claude-line); }
+#local { min-height: 168px; background: var(--pane); border: 2px solid transparent; }
+#link { height: 34px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#link b { font-weight: 600; color: var(--new-ink); }
+#link b.down { color: var(--claude-ink); }
+.strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.strip + .strip:not(:empty) { margin-top: 8px; }
+.empty { color: var(--ink-2); font-size: 13px; margin: 0; max-width: 60ch; }
+
+.chip { height: 42px; text-align: left; border: 1.5px solid var(--cached); border-radius: 6px; padding: 3px 10px; background: var(--cached); color: var(--cached-ink); font-size: 13px; line-height: 1.3; max-width: 230px; }
+.chip span, .chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip.mini { width: 14px; padding: 0; border-color: var(--cached-line); }
+.chip.new { background: var(--new); border-color: var(--new-line); color: var(--ink); }
+.chip.new small { color: var(--new-ink); }
+.chip.part { background: linear-gradient(90deg, var(--cached) var(--hit), var(--new) var(--hit)); border-color: var(--new-line); color: var(--ink); }
+.chip.steer.new { border-color: var(--new-strong); border-width: 2px; font-weight: 600; }
+.chip.steer.new small { font-weight: 400; }
+.chip.queued { border-style: dashed !important; }
+.chip.reply { background: var(--claude); border-color: var(--claude-line); color: var(--ink); }
+.chip.reply small { color: var(--claude-ink); }
+.chip:hover { border-color: var(--ink-2); }
+
+.usage { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 8px 0 0; font: 12px/1.6 var(--mono); }
+.usage div { display: flex; gap: 6px; }
+.usage dt { color: var(--ink-2); }
+.usage dd { margin: 0; font-variant-numeric: tabular-nums; }
+.usage .n dd { color: var(--new-ink); }
+.usage .r dd { color: var(--claude-ink); }
+.job { padding-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.job code { font: 12px/1.65 var(--mono); overflow-wrap: anywhere; }
+.job span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.job i { width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; border: 2px solid var(--new-strong); border-top-color: transparent; }
+
+#stairs { overflow-y: auto; min-height: 0; margin: 14px -8px 0; padding: 0 8px 14px; }
+#stairs h2 { position: sticky; top: 0; z-index: 1; background: var(--bg); font-size: 13px; font-weight: 600; margin: 0; padding-bottom: 6px; display: flex; flex-wrap: wrap; gap: 0 16px; }
+#stairs h2 span { font-weight: 400; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+#stairs h2 i { width: 12px; height: 12px; border-radius: 3px; background: var(--cached); border: 1px solid var(--cached-line); }
+#stairs h2 i.n { background: var(--new); border-color: var(--new-line); }
+.stair { display: flex; align-items: center; gap: 12px; width: 100%; padding: 3px 6px; margin: 0; background: none; border: 0; border-radius: 5px; text-align: left; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.stair:hover { background: var(--pane); }
+.stair.cur { color: var(--ink); background: var(--pane); }
+.stair > b { font-weight: 500; flex: 0 0 56px; }
+.stair > div { flex: 1 1 0; display: flex; gap: 2px; min-width: 0; align-items: center; }
+.stair u { flex: 0 1 auto; width: 13px; min-width: 3px; height: 15px; border-radius: 3px; background: var(--cached); border: 1px solid var(--cached-line); }
+.stair u.w { width: 34px; }
+.stair u.new { background: var(--new); border-color: var(--new-line); }
+.stair u.steer { background: var(--new-strong); border-color: var(--new-strong); }
+.stair > span { margin-left: auto; white-space: nowrap; }
+
+footer { display: flex; align-items: center; gap: 8px 12px; padding: 8px 20px; border-top: 1px solid var(--line); }
+footer button { background: none; border: 1px solid transparent; border-radius: 6px; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; flex: none; }
+footer button:hover { background: var(--cached); }
+footer button#play { background: var(--ink); color: var(--bg); }
+footer svg { width: 16px; height: 16px; fill: currentColor; }
+#seek { flex: 1; min-width: 80px; margin: 0; accent-color: var(--new-strong); }
+#pos { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#speed { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px; font-size: 13px; }
+
+dialog { width: min(720px, calc(100vw - 32px)); max-height: 80dvh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+dialog header { padding: 12px 16px; }
+dialog header button { margin-left: auto; }
+dialog p { margin: 0; padding: 10px 16px; color: var(--ink-2); font-size: 13px; }
+dialog pre { margin: 0; padding: 0 16px 16px; overflow: auto; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#drop { position: fixed; inset: 12px; border: 2px dashed var(--new-strong); border-radius: 10px; background: var(--new); display: grid; place-items: center; font-size: 18px; z-index: 5; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .job i { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 26%) minmax(0, 1fr); }
+  #conv { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px 16px; }
+  #right { padding: 14px 16px 0; }
+  #now { min-height: 96px; }
+  #now strong { font-size: 17px; }
+  header, footer { padding-inline: 16px; }
+  #pos { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span id="model"></span>
+  <span id="totals"></span>
+  <button class="btn" id="open">Open a session (.jsonl)</button>
+  <input type="file" id="file" accept=".jsonl" hidden>
+</header>
+
+<main>
+  <section id="conv" aria-label="Conversation" tabindex="0"></section>
+  <section id="right" aria-label="Requests">
+    <div id="now" aria-live="polite"><strong></strong><span></span></div>
+    <div id="scene">
+      <div class="band" id="claude"><h2>Claude <span>API</span></h2><div class="strip" id="sent"></div><div class="strip" id="got"></div><div id="note"></div></div>
+      <div id="link"></div>
+      <div class="band" id="local"><h2>Claude Code <span>your machine</span></h2><div class="strip" id="ctx"></div><div id="jobs"></div></div>
+    </div>
+    <div id="stairs"></div>
+  </section>
+</main>
+
+<footer>
+  <button id="prev" aria-label="Previous step"><svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg></button>
+  <button id="play" aria-label="Play"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg></button>
+  <button id="next" aria-label="Next step"><svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2l8 6-8 6z"/></svg></button>
+  <input type="range" id="seek" min="0" value="0" aria-label="Timeline">
+  <span id="pos"></span>
+  <select id="speed" aria-label="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+</footer>
+<dialog id="detail"><header><h1></h1><button class="btn">Close</button></header><p></p><pre></pre></dialog>
+<div id="drop" hidden>Drop a .jsonl file</div>
+
+<script type="application/x-ndjson" id="data">__DATA__</script>
+<script>__PARSER__</script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const nf = new Intl.NumberFormat('en-US');
+  const num = (n) => nf.format(Math.round(n));
+  const short = (n) => n >= 1e6 ? (n / 1e6).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M' : n >= 10000 ? (n / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'k' : num(n);
+  const dec = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const dur = (ms) => !(ms >= 0) ? '' : ms < 1000 ? Math.round(ms) + ' ms' : ms < 6e4 ? dec(ms / 1000) + ' s' : ms < 72e5 ? Math.round(ms / 6e4) + ' min' : dec(ms / 36e5) + ' h';
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const h = (tag, cls, ...kids) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    for (const k of kids) if (k != null && k !== false) el.append(k);
+    return el;
+  };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isFixed = (s) => s.kind === 'system' || s.kind === 'context';
+
+  let S, talkSpans, step = 0, timer = null;
+
+  function load(text) {
+    const parsed = TurnParser.parse(text);
+    if (!parsed.turns.length) return false;
+    stop();
+    S = parsed; step = 0;
+    $('#title').textContent = S.title || 'Untitled session';
+    $('#model').textContent = [S.model, S.exact ? '' : 'no request records, turns are inferred'].filter(Boolean).join(' · ');
+    $('#seek').max = S.events.length - 1;
+    const at = new Map();
+    for (const e of S.events) {
+      if (!at.has(e.turn)) at.set(e.turn, { start: new Map(), end: new Map(), blocks: new Map(), steer: [] });
+      const a = at.get(e.turn);
+      if (e.type === 'block') a.blocks.set(e.block, e.i);
+      else if (e.type === 'tool_start') a.start.set(e.tool, e.i);
+      else if (e.type === 'tool_end') a.end.set(e.tool, e.i);
+      else if (e.type === 'steer') a.steer.push(e);
+      else a[e.type] = e.i;
+    }
+    S.at = at;
+    buildTalk();
+    buildStairs();
+    return true;
+  }
+
+  // --- Conversation: each line shows during steps [from, until) ---
+  function buildTalk() {
+    const conv = $('#conv');
+    conv.replaceChildren(); talkSpans = [];
+    const put = (el, from, until = Infinity) => { el.hidden = true; talkSpans.push({ el, from, until }); conv.append(el); };
+    const say = (cls, mark, text, seg) => {
+      const el = h('div', 'say ' + cls, h('span', '', mark), h('span', '', text));
+      if (seg) el.dataset.said = seg.id;
+      return el;
+    };
+    S.turns.forEach((x, i) => {
+      const a = S.at.get(x);
+      const nextReq = S.turns[i + 1] ? S.at.get(S.turns[i + 1]).request : Infinity;
+      if (x.opens) for (const s of x.fresh) if (['prompt', 'notification', 'summary'].includes(s.kind)) put(say('user', '>', clip(s.said || s.text, 1200), s), a.prompt);
+      for (const b of x.blocks) {
+        const at = a.blocks.get(b);
+        if (b.type === 'tool_use') {
+          const el = say('', '⏺', '');
+          el.lastChild.append(h('b', '', b.name), '(' + clip(b.summary, 160) + ')');
+          put(el, at);
+          const tool = x.tools.find((t) => t.id === b.id), s = a.start.get(tool), e = a.end.get(tool);
+          if (s != null) put(say('out', '⎿', 'running…'), s, e == null ? nextReq : e);
+          if (e != null && tool.result) {
+            const lines = tool.result.text.trim().split('\n');
+            put(say('out', '⎿', lines.slice(0, 4).map((l) => l.slice(0, 200)).join('\n') + (lines.length > 4 ? '\n… +' + (lines.length - 4) + ' lines' : '')), e);
+          }
+        } else if (b.type === 'text') { if (b.text) put(say('', '⏺', b.text), at); }
+        else put(say('dim', '✻', b.text ? clip(b.text, 300) : 'thinking'), at);
+      }
+      for (const e of a.steer) {
+        put(say('user queued', '>', e.seg.said + '\n(queued)', e.seg), e.i, nextReq);
+        put(say('user steer', '>', e.seg.said), nextReq);
+      }
+    });
+  }
+
+  // --- Staircase: the blocks of every request ---
+  function buildStairs() {
+    const box = $('#stairs');
+    box.replaceChildren(h('h2', '', 'What the model sees on every turn', h('span', '', h('i'), 'from cache'), h('span', '', h('i', 'n'), 'newly processed')));
+    for (const x of S.turns) {
+      const row = h('div');
+      let list = x.packet;
+      const cut = list.length > 34 ? list.length - 32 : 0;
+      list.forEach((p, k) => {
+        if (cut && k >= 2 && k < cut) { if (k === 2) row.append(h('small', '', '+' + (cut - 2))); return; }
+        row.append(h('u', (isFixed(p.seg) ? 'w ' : '') + (p.hit > 0.5 ? '' : p.seg.kind === 'steer' && k >= x.old.length ? 'steer' : 'new')));
+      });
+      const el = h('button', 'stair', h('b', '', 'Turn ' + x.n), row, h('span', '', short(x.total) + ' tokens, ' + short(x.write + x.input) + ' new'));
+      el.dataset.turn = x.n;
+      el.onclick = () => { stop(); go(S.at.get(x).request); };
+      box.append(el);
+    }
+  }
+
+  // --- Scene: what is on each side at a step? ---
+  function chip(seg, key, cls, mini) {
+    const said = seg.said && !mini ? ' “' + clip(seg.said, 22) + '”' : '';
+    const c = h('button', 'chip ' + (mini ? 'mini ' : '') + (seg.kind === 'steer' ? 'steer ' : '') + cls);
+    if (!mini) c.append(h('span', '', seg.label + said), h('small', '', (seg.est ? '~' : '') + short(seg.tokens)));
+    c.title = seg.label + ', ' + (seg.est ? 'about ' : '') + num(seg.tokens) + ' tokens';
+    c.setAttribute('aria-label', c.title);
+    c.dataset.k = key;
+    c.onclick = () => detail(seg.label, (seg.est ? 'About ' : '') + num(seg.tokens) + ' tokens' + (seg.parts ? '. Holds: ' + seg.parts.map((p) => p.name).join(', ') : ''), (seg.toolNames && seg.toolNames.length ? 'tools: ' + seg.toolNames.join(', ') + '\n\n' : '') + seg.text);
+    return c;
+  }
+  // Older blocks shrink to squares; the setup and this turn's new blocks keep their labels.
+  function lay(items, box, prefix) {
+    const minis = items.filter((p) => p.mini).length;
+    let skip = minis > 40 ? minis - 28 : 0;
+    const nodes = [];
+    for (const p of items) {
+      if (p.mini && skip > 0) {
+        if (nodes.more) nodes.more.count++;
+        else { nodes.more = { count: 1, el: h('span', 'chip') }; nodes.push(nodes.more.el); }
+        skip--;
+        continue;
+      }
+      const c = chip(p.seg, prefix + p.seg.id, p.cls, p.mini);
+      if (p.hit > 0 && p.hit < 1) c.style.setProperty('--hit', p.hit * 100 + '%');
+      nodes.push(c);
+    }
+    if (nodes.more) nodes.more.el.append(h('span', '', '+' + nodes.more.count), h('small', '', 'blocks'));
+    box.replaceChildren(...nodes);
+  }
+
+  function scene(e, animate) {
+    const x = e.turn, a = S.at.get(x), i = e.i;
+    const old = new Map();
+    if (animate) document.querySelectorAll('[data-k]').forEach((el) => old.set(el.dataset.k, el.getBoundingClientRect()));
+    if (animate) document.querySelectorAll('[data-said]').forEach((el) => { if (!el.hidden) old.set('t' + el.dataset.said, el.getBoundingClientRect()); });
+
+    // Claude Code's side: the whole conversation and the blocks not sent yet
+    const sent = i >= a.request;
+    const items = x.old.map((seg) => ({ seg, cls: '', mini: !isFixed(seg) }));
+    for (const seg of x.fresh) items.push({ seg, cls: sent ? '' : 'new' });
+    if (i >= a.stop) items.push({ seg: x.reply, cls: 'reply' });
+    for (const [tool, at] of a.end) if (i >= at && tool.result) items.push({ seg: tool.result, cls: 'new' });
+    for (const s of a.steer) if (i >= s.i) items.push({ seg: s.seg, cls: 'new queued' });
+    lay(items, $('#ctx'), 'c');
+    $('#jobs').replaceChildren(...[...a.start].filter(([, at]) => i >= at).map(([t]) => {
+      const done = a.end.has(t) && i >= a.end.get(t);
+      const hooks = [...new Set(x.hooks.filter((k) => k.toolUseId === t.id).map((k) => k.event))];
+      const el = h('div', 'job', !done && h('i'), h('code', '', t.name + ' ' + clip(t.summary, 80)), h('span', '', done ? dur(t.end - t.start) + (t.isError ? ', failed' : '') + (hooks.length ? ', hook: ' + hooks.join(', ') : '') : 'running'));
+      el.dataset.k = 'j' + t.id;
+      return el;
+    }));
+
+    // Claude's side: filled only while a request is open
+    const open = i >= a.request && i <= a.stop;
+    const between = i > a.stop && !a.start.size && a.steer.length;
+    $('#claude').classList.toggle('on', open);
+    if (open) lay(x.packet.map((p, k) => ({ seg: p.seg, hit: p.hit, mini: k < x.old.length && !isFixed(p.seg), cls: p.hit === 1 ? '' : p.hit === 0 ? 'new' : 'part' })), $('#sent'), 's');
+    else $('#sent').replaceChildren();
+    $('#got').replaceChildren(...(open ? x.blocks.filter((b) => i >= a.blocks.get(b)).map((b, k) => {
+      const tool = b.type === 'tool_use';
+      const c = h('button', 'chip reply', h('span', '', tool ? 'tool_use: ' + b.name : b.type), h('small', '', clip(tool ? b.summary : b.text, 40) || 'not saved'));
+      c.dataset.k = 'g' + k;
+      c.onclick = () => detail(b.type, 'A block of the reply in turn ' + x.n, tool ? JSON.stringify({ type: 'tool_use', id: b.id, name: b.name, input: b.input }, null, 2) : b.text || 'The transcript does not hold this block.');
+      return c;
+    }) : []));
+    const note = $('#note');
+    note.replaceChildren();
+    if (open && i >= a.stop) {
+      const u = h('dl', 'usage');
+      for (const [k, v, c] of [['stop_reason', x.stop || '?', 'r'], ['cache_read', num(x.read), ''], ['cache_write', num(x.write), 'n'], ['input', num(x.input), 'n'], ['output', num(x.out), 'r']]) u.append(h('div', c, h('dt', '', k), h('dd', '', v)));
+      note.append(u);
+    } else if (!open) note.append(h('p', 'empty', x.n === 1 && i < a.request ? 'No request yet.' : x.thread ? 'Idle. The API keeps a copy of the conversation for a short while, but the model reads all of it again every turn.' : 'Empty. The model remembers nothing between requests: next turn it reads the whole conversation again.'));
+    $('#link').replaceChildren(...(open ? [h('b', '', x.thread ? '↑ ~' + num(moving(x).reduce((n, s) => n + s.tokens, 0)) + ' tokens sent, the model reads ' + num(x.total) : '↑ ' + num(x.total) + ' tokens sent'), i >= a.stop && h('b', 'down', '↓ ' + num(x.out) + ' tokens back')].filter(Boolean) : [between ? '' : 'no open request']));
+
+    if (animate && !still) fly(old, x);
+  }
+
+  // FLIP: every block flies in from where it was a step ago, or from where it was made.
+  // On a thread the API already holds the history and the last reply; only the other new blocks travel.
+  const moving = (x) => x.thread ? x.fresh.filter((s) => s.kind !== 'reply') : x.packet.map((p) => p.seg);
+  function fly(old, x) {
+    const speed = Number($('#speed').value);
+    let late = 0;
+    const travels = new Set(moving(x).map((s) => String(s.id)));
+    for (const el of document.querySelectorAll('#scene [data-k]')) {
+      const key = el.dataset.k, id = key.slice(1), now = el.getBoundingClientRect();
+      let from = old.get(key), ms = 420, wait = 0;
+      if (!from && key[0] === 's' && travels.has(id)) {
+        const src = document.querySelector('[data-k="c' + id + '"]');
+        from = old.get('c' + id) || (src && src.getBoundingClientRect());
+        ms = 700;
+        if (el.classList.contains('new')) wait = 160 + Math.min(late++, 8) * 90;
+      } else if (!from && key[0] === 'c') {
+        const seg = S.segs[id];
+        if (seg === x.reply) from = old.get('g0');
+        else if (seg && seg.toolUseId) from = old.get('j' + seg.toolUseId);
+        else { const said = document.querySelector('[data-said="' + id + '"]:not([hidden])'); from = said && said.getBoundingClientRect(); }
+        ms = 650;
+      }
+      const opt = { duration: ms / speed, delay: wait / speed, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' };
+      if (!from) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { ...opt, duration: 300 / speed });
+      else {
+        const dx = from.left - now.left, dy = from.top - now.top;
+        if (Math.abs(dx) + Math.abs(dy) > 1) el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], opt);
+      }
+    }
+  }
+
+  function detail(title, sub, body) {
+    const d = $('#detail');
+    d.querySelector('h1').textContent = title;
+    d.querySelector('p').textContent = sub;
+    d.querySelector('pre').textContent = body.length > 20000 ? body.slice(0, 20000) + '\n… (' + num(body.length - 20000) + ' more characters)' : body;
+    stop();
+    d.showModal();
+  }
+
+  // --- Playback ---
+  function go(to, forward) {
+    to = Math.max(0, Math.min(S.events.length - 1, to));
+    const animate = !!forward && to === step + 1;
+    step = to;
+    const e = S.events[step];
+    for (const s of talkSpans) { const off = !(s.from <= step && step < s.until); if (s.el.hidden !== off) s.el.hidden = off; }
+    const conv = $('#conv');
+    conv.scrollTop = conv.scrollHeight;
+    scene(e, animate);
+    document.querySelectorAll('.stair').forEach((el) => {
+      const n = Number(el.dataset.turn);
+      el.hidden = S.at.get(S.turns[n - 1]).request > step;
+      el.classList.toggle('cur', n === e.turn.n);
+    });
+    const stairs = $('#stairs'), cur = stairs.querySelector('.cur:not([hidden])');
+    if (cur) stairs.scrollTop = cur.offsetTop - stairs.offsetTop - stairs.clientHeight + cur.offsetHeight + 14;
+    describe(e);
+    let n = 0, all = 0, read = 0;
+    for (const v of S.events) { if (v.i > step) break; if (v.type === 'stop') { n++; all += v.turn.total; read += v.turn.read; } }
+    $('#totals').textContent = n ? n + ' requests, ' + short(all) + ' input tokens, ' + Math.round((read / all) * 100) + '% from cache' : '';
+    $('#seek').value = step;
+    $('#pos').textContent = 'Turn ' + e.turn.n + ' / ' + S.turns.length;
+  }
+
+  function describe(e) {
+    const x = e.turn;
+    const fresh = num(x.write + x.input);
+    let head = '', body = '';
+    if (e.type === 'prompt') {
+      const lead = S.prompts[x.prompt - 1].lead;
+      head = !lead || lead.kind === 'prompt' ? 'You sent a prompt' : 'Something came in';
+      body = x.old.length ? 'It joins the end of the conversation as a new block.' : 'Claude Code puts the tools, the system prompt and the project context in front of it.';
+    } else if (e.type === 'request') {
+      head = 'Turn ' + x.n + ': ' + (!x.old.length ? 'the first request goes out' : x.thread ? 'only the new blocks go out' : 'the whole conversation goes out again');
+      if (x.compact) body = 'First request after compaction. A summary replaces the old conversation.';
+      else if (!x.old.length) body = x.read ? 'Tools and system prompt come from the shared cache; the other ' + fresh + ' tokens are new.' : 'The cache is empty, so all ' + fresh + ' tokens are processed.';
+      else if (x.cold && x.cold.reason === 'ttl') body = 'After a ' + dur(x.cold.idle) + ' break the ' + (x.cold.ttl === '1h' ? '1-hour' : '5-minute') + ' cache has expired. Unchanged blocks are processed again too: ' + fresh + ' tokens.';
+      else if (x.cold) body = (x.cold.reason === 'model' ? 'The model changed and each model has its own cache, so the history is processed again: ' : 'The start of the request changed, so part of the history is processed again: ') + fresh + ' tokens.';
+      else if (x.fresh.some((s) => s.kind === 'steer')) body = 'Your mid-turn message goes out with the tool result, so Claude reads both together. New: ' + fresh + ' tokens.';
+      else if (x.thread) body = 'The API already holds the history (message thread). The model still reads all of it; new: ' + fresh + ' tokens.';
+      else body = 'The previous ' + x.old.length + ' blocks go along but come from cache. New: only ' + fresh + ' tokens.';
+    } else if (e.type === 'block') {
+      const b = e.block;
+      if (b.type === 'tool_use') { head = 'Claude asks for ' + b.name; body = 'tool_use only asks. Claude Code is what runs it.'; }
+      else if (b.type === 'text') { head = 'Claude is writing'; body = 'The text you see is the text block of the reply.'; }
+      else { head = 'Claude is thinking'; body = 'Thinking counts as output tokens too.'; }
+    } else if (e.type === 'stop') {
+      head = 'The reply and its usage are in';
+      body = x.stop === 'tool_use' ? 'stop_reason: tool_use, so the loop goes on. The reply joins the conversation as a new block.' : 'stop_reason: ' + (x.stop || 'none') + '. No tool calls left. Your turn.';
+    } else if (e.type === 'tool_start') { head = 'Running ' + e.tool.name; body = 'The work is on your machine now. Claude has no open request.'; }
+    else if (e.type === 'tool_end') { head = e.tool.name + (e.tool.isError ? ' failed' : ' finished'); body = 'The result joins the conversation as a tool_result block and goes out with the next request.'; }
+    else if (e.type === 'steer') { head = 'You added a message'; body = 'The loop goes on. Your message is queued for the next request.'; }
+    $('#now strong').textContent = head;
+    $('#now span').textContent = body;
+  }
+
+  const pace = { prompt: 2200, request: 3200, block: 1200, stop: 2600, tool_start: 1400, tool_end: 1500, steer: 2800 };
+  const icon = (d, label) => { $('#play path').setAttribute('d', d); $('#play').setAttribute('aria-label', label); };
+  function tick() {
+    timer = setTimeout(() => {
+      if (step >= S.events.length - 1) return stop();
+      go(step + 1, true);
+      tick();
+    }, pace[S.events[step].type] / Number($('#speed').value));
+  }
+  function play() { if (step >= S.events.length - 1) go(0); icon('M3 2h4v12H3zM9 2h4v12H9z', 'Pause'); tick(); }
+  function stop() { clearTimeout(timer); timer = null; icon('M4 2l10 6-10 6z', 'Play'); }
+  const nudge = (d) => { stop(); go(step + d, d > 0); };
+
+  $('#play').onclick = () => (timer ? stop() : play());
+  $('#prev').onclick = () => nudge(-1);
+  $('#next').onclick = () => nudge(1);
+  $('#seek').oninput = (e) => { stop(); go(Number(e.target.value)); };
+  $('#speed').onchange = () => { if (timer) { clearTimeout(timer); tick(); } };
+  $('#detail button').onclick = () => $('#detail').close();
+  $('#detail').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+  addEventListener('keydown', (e) => {
+    if ($('#detail').open || e.target.matches('select') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); $('#play').click(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); nudge(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-1); }
+  });
+
+  async function openFile(f) {
+    if (!f) return;
+    if (load(await f.text())) go(S.events.length - 1);
+    else { stop(); $('#now strong').textContent = 'No Claude requests in this file'; $('#now span').textContent = 'Pick the .jsonl file of a session under ~/.claude/projects/.'; }
+  }
+  $('#open').onclick = () => $('#file').click();
+  $('#file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
+  addEventListener('dragover', (e) => { e.preventDefault(); $('#drop').hidden = false; });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('#drop').hidden = true; });
+  addEventListener('drop', (e) => { e.preventDefault(); $('#drop').hidden = true; openFile(e.dataTransfer.files[0]); });
+
+  load($('#data').textContent);
+  const at = /step=(\d+)/.exec(location.hash);
+  if (at) go(Number(at[1]));
+  else if (document.documentElement.dataset.start === 'end' || still) go(S.events.length - 1);
+  else { go(0); play(); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "name": "cc-turn-visualizer",
+  "description": "A live view of what goes to Claude and back on every turn",
+  "owner": {
+    "name": "bcanozgur"
+  },
+  "plugins": [
+    {
+      "name": "cc-turn-visualizer",
+      "source": "./"
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+# Pages built from real sessions hold the conversation
+out/
+# Types Claude Code lays beside the mod
+.claude-plugin/types/
+.DS_Store
+# What other tools keep here
+.claude/

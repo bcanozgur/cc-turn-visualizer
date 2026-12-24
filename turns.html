@@ -1,0 +1,1077 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code, turn by turn</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff; --pane: #fafaf8; --ink: #1e1e1e; --ink-2: #5c5c57; --line: #e0e0dc;
+  --cached: #e8e8e4; --cached-ink: #62625c; --cached-line: #cfcfc9;
+  --new: #fceee0; --new-line: #d4a27f; --new-ink: #8c5630; --new-strong: #b0703f;
+  --claude: #d4e4d8; --claude-line: #8fb59a; --claude-ink: #2c5638;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b19; --pane: #22221f; --ink: #ecece7; --ink-2: #a9a9a1; --line: #3a3a36;
+    --cached: #34342f; --cached-ink: #adada4; --cached-line: #4b4b45;
+    --new: #3e2b1c; --new-line: #a87549; --new-ink: #e8b088; --new-strong: #dd9560;
+    --claude: #24392b; --claude-line: #55805f; --claude-ink: #b2d8bd;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--new-strong); outline-offset: 2px; }
+
+header { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; padding: 9px 20px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 14px; font-weight: 600; margin: 0; }
+#model, #totals { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; }
+#totals { margin-left: auto; }
+.btn { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; }
+.btn:hover { background: var(--pane); border-color: var(--ink-2); }
+
+main { display: grid; grid-template-columns: minmax(260px, 32%) minmax(0, 1fr); min-height: 0; }
+#conv { overflow-y: auto; min-width: 0; padding: 16px 20px 32px; background: var(--pane); border-right: 1px solid var(--line); font: 12.5px/1.55 var(--mono); }
+.say { display: grid; grid-template-columns: 1.4em minmax(0, 1fr); padding: 3px 6px; margin: 0 -6px; border-radius: 5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.say.user { background: var(--cached); margin-top: 14px; margin-bottom: 8px; padding-block: 6px; }
+.say.user:first-child { margin-top: 0; }
+.say.queued { color: var(--ink-2); background: none; outline: 1.5px dashed var(--new-line); outline-offset: -1px; }
+.say.steer { background: var(--new); }
+.say.dim { color: var(--ink-2); }
+.say.out { margin-left: 1.1em; color: var(--ink-2); }
+.say b { font-weight: 600; }
+
+#right { display: grid; grid-template-rows: auto auto minmax(110px, 1fr); min-height: 0; min-width: 0; overflow-y: auto; padding: 18px 24px 0; }
+#now { min-height: 84px; }
+#now strong { display: block; font-size: 20px; line-height: 1.3; font-weight: 600; margin-bottom: 3px; text-wrap: balance; }
+#now span { color: var(--ink-2); max-width: 68ch; display: block; text-wrap: pretty; }
+
+.band { border-radius: 10px; padding: 10px 14px 12px; min-height: 146px; }
+.band h2 { font-size: 13px; font-weight: 600; margin: 0 0 8px; display: flex; gap: 8px; }
+.band h2 span { font-weight: 400; color: var(--ink-2); }
+#claude { min-height: 212px; border: 2px dashed var(--line); transition: border-color .25s; }
+#claude.on { border-color: var(--claude-line); }
+#local { min-height: 168px; background: var(--pane); border: 2px solid transparent; }
+#link { height: 34px; display: flex; align-items: center; justify-content: center; gap: 20px; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#link b { font-weight: 600; color: var(--new-ink); }
+#link b.down { color: var(--claude-ink); }
+.strip { display: flex; flex-wrap: wrap; gap: 4px; }
+.strip + .strip:not(:empty) { margin-top: 8px; }
+.empty { color: var(--ink-2); font-size: 13px; margin: 0; max-width: 60ch; }
+
+.chip { height: 42px; text-align: left; border: 1.5px solid var(--cached); border-radius: 6px; padding: 3px 10px; background: var(--cached); color: var(--cached-ink); font-size: 13px; line-height: 1.3; max-width: 230px; }
+.chip span, .chip small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.chip.mini { width: 14px; padding: 0; border-color: var(--cached-line); }
+.chip.new { background: var(--new); border-color: var(--new-line); color: var(--ink); }
+.chip.new small { color: var(--new-ink); }
+.chip.part { background: linear-gradient(90deg, var(--cached) var(--hit), var(--new) var(--hit)); border-color: var(--new-line); color: var(--ink); }
+.chip.steer.new { border-color: var(--new-strong); border-width: 2px; font-weight: 600; }
+.chip.steer.new small { font-weight: 400; }
+.chip.queued { border-style: dashed !important; }
+.chip.reply { background: var(--claude); border-color: var(--claude-line); color: var(--ink); }
+.chip.reply small { color: var(--claude-ink); }
+.chip:hover { border-color: var(--ink-2); }
+
+.usage { display: flex; flex-wrap: wrap; gap: 0 16px; margin: 8px 0 0; font: 12px/1.6 var(--mono); }
+.usage div { display: flex; gap: 6px; }
+.usage dt { color: var(--ink-2); }
+.usage dd { margin: 0; font-variant-numeric: tabular-nums; }
+.usage .n dd { color: var(--new-ink); }
+.usage .r dd { color: var(--claude-ink); }
+.job { padding-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 0 10px; }
+.job code { font: 12px/1.65 var(--mono); overflow-wrap: anywhere; }
+.job span { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.job i { width: 11px; height: 11px; margin-top: 5px; border-radius: 50%; border: 2px solid var(--new-strong); border-top-color: transparent; }
+
+#stairs { overflow-y: auto; min-height: 0; margin: 14px -8px 0; padding: 0 8px 14px; }
+#stairs h2 { position: sticky; top: 0; z-index: 1; background: var(--bg); font-size: 13px; font-weight: 600; margin: 0; padding-bottom: 6px; display: flex; flex-wrap: wrap; gap: 0 16px; }
+#stairs h2 span { font-weight: 400; color: var(--ink-2); display: inline-flex; align-items: center; gap: 6px; }
+#stairs h2 i { width: 12px; height: 12px; border-radius: 3px; background: var(--cached); border: 1px solid var(--cached-line); }
+#stairs h2 i.n { background: var(--new); border-color: var(--new-line); }
+.stair { display: flex; align-items: center; gap: 12px; width: 100%; padding: 3px 6px; margin: 0; background: none; border: 0; border-radius: 5px; text-align: left; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.stair:hover { background: var(--pane); }
+.stair.cur { color: var(--ink); background: var(--pane); }
+.stair > b { font-weight: 500; flex: 0 0 56px; }
+.stair > div { flex: 1 1 0; display: flex; gap: 2px; min-width: 0; align-items: center; }
+.stair u { flex: 0 1 auto; width: 13px; min-width: 3px; height: 15px; border-radius: 3px; background: var(--cached); border: 1px solid var(--cached-line); }
+.stair u.w { width: 34px; }
+.stair u.new { background: var(--new); border-color: var(--new-line); }
+.stair u.steer { background: var(--new-strong); border-color: var(--new-strong); }
+.stair > span { margin-left: auto; white-space: nowrap; }
+
+footer { display: flex; align-items: center; gap: 8px 12px; padding: 8px 20px; border-top: 1px solid var(--line); }
+footer button { background: none; border: 1px solid transparent; border-radius: 6px; width: 34px; height: 34px; padding: 0; display: grid; place-items: center; flex: none; }
+footer button:hover { background: var(--cached); }
+footer button#play { background: var(--ink); color: var(--bg); }
+footer svg { width: 16px; height: 16px; fill: currentColor; }
+#seek { flex: 1; min-width: 80px; margin: 0; accent-color: var(--new-strong); }
+#pos { color: var(--ink-2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#speed { background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px; font-size: 13px; }
+
+dialog { width: min(720px, calc(100vw - 32px)); max-height: 80dvh; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .35); }
+dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+dialog header { padding: 12px 16px; }
+dialog header button { margin-left: auto; }
+dialog p { margin: 0; padding: 10px 16px; color: var(--ink-2); font-size: 13px; }
+dialog pre { margin: 0; padding: 0 16px 16px; overflow: auto; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#drop { position: fixed; inset: 12px; border: 2px dashed var(--new-strong); border-radius: 10px; background: var(--new); display: grid; place-items: center; font-size: 18px; z-index: 5; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .job i { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+}
+@media (max-width: 860px) {
+  main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 26%) minmax(0, 1fr); }
+  #conv { border-right: 0; border-bottom: 1px solid var(--line); padding: 12px 16px 16px; }
+  #right { padding: 14px 16px 0; }
+  #now { min-height: 96px; }
+  #now strong { font-size: 17px; }
+  header, footer { padding-inline: 16px; }
+  #pos { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <span id="model"></span>
+  <span id="totals"></span>
+  <button class="btn" id="open">Open a session (.jsonl)</button>
+  <input type="file" id="file" accept=".jsonl" hidden>
+</header>
+
+<main>
+  <section id="conv" aria-label="Conversation" tabindex="0"></section>
+  <section id="right" aria-label="Requests">
+    <div id="now" aria-live="polite"><strong></strong><span></span></div>
+    <div id="scene">
+      <div class="band" id="claude"><h2>Claude <span>API</span></h2><div class="strip" id="sent"></div><div class="strip" id="got"></div><div id="note"></div></div>
+      <div id="link"></div>
+      <div class="band" id="local"><h2>Claude Code <span>your machine</span></h2><div class="strip" id="ctx"></div><div id="jobs"></div></div>
+    </div>
+    <div id="stairs"></div>
+  </section>
+</main>
+
+<footer>
+  <button id="prev" aria-label="Previous step"><svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg></button>
+  <button id="play" aria-label="Play"><svg viewBox="0 0 16 16"><path d="M4 2l10 6-10 6z"/></svg></button>
+  <button id="next" aria-label="Next step"><svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2l8 6-8 6z"/></svg></button>
+  <input type="range" id="seek" min="0" value="0" aria-label="Timeline">
+  <span id="pos"></span>
+  <select id="speed" aria-label="Speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+</footer>
+<dialog id="detail"><header><h1></h1><button class="btn">Close</button></header><p></p><pre></pre></dialog>
+<div id="drop" hidden>Drop a .jsonl file</div>
+
+<script type="application/x-ndjson" id="data">{"type":"custom-title","customTitle":"Demo: fix the auth tests","sessionId":"demo"}
+{"type":"api-request-shape","shapeHash":"shape","timestamp":"2026-12-24T09:12:04.000Z","shape":{"system":[{"type":"text","text":"You are Claude Code, Anthropic's official CLI for Claude."},{"type":"text","text":"You are an agent working with the user toward their goals, using your own judgment along the way. (shortened)"}],"tools":[{"name":"Bash","description":"The Bash tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Read","description":"The Read tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Edit","description":"The Edit tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Write","description":"The Write tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Grep","description":"The Grep tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Glob","description":"The Glob tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Agent","description":"The Agent tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"Skill","description":"The Skill tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"WebFetch","description":"The WebFetch tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"WebSearch","description":"The WebSearch tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"AskUserQuestion","description":"The AskUserQuestion tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"TaskCreate","description":"The TaskCreate tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"TaskUpdate","description":"The TaskUpdate tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}},{"name":"NotebookEdit","description":"The NotebookEdit tool. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. When to use it, its limits and its parameters are described here at length. ","input_schema":{"type":"object","properties":{}}}]}}
+{"type":"user","message":{"role":"user","content":"the auth tests are failing, find out why and fix them"},"origin":{"kind":"human"},"promptSource":"typed","uuid":"u0001","timestamp":"2026-12-24T09:12:04.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"environment"},"rendered":[{"content":"\u003csystem-reminder>\n# Environment\n - Primary working directory: ~/projects/shop-api\n - Is a git repository: true\n - Platform: darwin\n - Shell: zsh\n\u003c/system-reminder>"}],"uuid":"u0002","timestamp":"2026-12-24T09:12:04.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"instructions"},"rendered":[{"content":"\u003csystem-reminder>\n# CLAUDE.md\n- Tests: npm test -- \u003cfile>\n- Durations in config are in seconds.\n- Commit messages follow Conventional Commits.\n- Update docs/api.md when the public API changes.\n- Ask before adding a dependency.\n\u003c/system-reminder>"}],"uuid":"u0003","timestamp":"2026-12-24T09:12:04.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"skill_listing"},"rendered":[{"content":"\u003csystem-reminder>\nThe following skills are available:\n- code-review: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- simplify: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- security-review: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- pdf: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- xlsx: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- docx: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- pptx: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- run: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- loop: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- schedule: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- init: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- dataviz: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- claude-api: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n- update-config: A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. A long description of what this skill does and when Claude should reach for it. \n\u003c/system-reminder>"}],"uuid":"u0004","timestamp":"2026-12-24T09:12:04.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"UserPromptSubmit","hookName":"UserPromptSubmit:prompt","toolUseID":""},"uuid":"u0005","timestamp":"2026-12-24T09:12:04.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0006","timestamp":"2026-12-24T09:12:04.000Z","shapeHash":"shape","thread":{"type":"create"},"keep":0,"tail":["h0007","h0008"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0006","message":{"id":"msg0009","role":"assistant","model":"claude-opus-5-6","content":[{"type":"thinking","thinking":"I need to see the failure first."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":3334,"cache_read_input_tokens":11620,"output_tokens":155}},"uuid":"u0010","timestamp":"2026-12-24T09:12:06.300Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0006","message":{"id":"msg0009","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"Running the tests first to see the failure."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":3334,"cache_read_input_tokens":11620,"output_tokens":155}},"uuid":"u0011","timestamp":"2026-12-24T09:12:07.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0006","message":{"id":"msg0009","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0012","name":"Bash","input":{"command":"npm test -- auth","description":"Run the auth tests"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":3334,"cache_read_input_tokens":11620,"output_tokens":155}},"uuid":"u0013","timestamp":"2026-12-24T09:12:07.700Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Bash","toolUseID":"toolu0012"},"uuid":"u0014","timestamp":"2026-12-24T09:12:07.700Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0012","content":" FAIL  test/auth.test.ts\n  issueTokens\n    ✓ returns an access token (4 ms)\n    ✕ access token expires after 15 minutes (11 ms)\n    ✕ rejects an expired token (6 ms)\n\n  ● access token expires after 15 minutes\n\n    expect(received).toBe(expected)\n    Expected: 900\n    Received: 900000\n\n      21 |   const { exp, iat } = decode(accessToken);\n    > 22 |   expect(exp - iat).toBe(15 * 60);\n         |                     ^\n\n  ● rejects an expired token\n\n    Expected: TokenExpiredError\n    Received: undefined\n\nTests:       2 failed, 1 passed, 3 total\nTime:        5.418 s","is_error":false}]},"uuid":"u0015","timestamp":"2026-12-24T09:12:13.900Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Bash","toolUseID":"toolu0012"},"uuid":"u0016","timestamp":"2026-12-24T09:12:13.900Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0017","timestamp":"2026-12-24T09:12:13.900Z","shapeHash":"shape","base":"req0006","thread":{"type":"create"},"keep":2,"tail":["h0018","h0019"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0017","message":{"id":"msg0020","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0021","name":"Read","input":{"file_path":"src/auth.ts"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":331,"cache_read_input_tokens":14956,"output_tokens":44}},"uuid":"u0022","timestamp":"2026-12-24T09:12:16.200Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Read","toolUseID":"toolu0021"},"uuid":"u0023","timestamp":"2026-12-24T09:12:16.200Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0017","message":{"id":"msg0020","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0024","name":"Read","input":{"file_path":"test/auth.test.ts"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":331,"cache_read_input_tokens":14956,"output_tokens":44}},"uuid":"u0025","timestamp":"2026-12-24T09:12:16.600Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Read","toolUseID":"toolu0024"},"uuid":"u0026","timestamp":"2026-12-24T09:12:16.600Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0021","content":"1  import jwt from 'jsonwebtoken';\n2  import { config } from './config';\n3\n4  const ACCESS_TTL = 15 * 60 * 1000;\n5  const REFRESH_TTL = 30 * 24 * 60 * 60;\n6\n7  export function issueTokens(userId: string) {\n8    const accessToken = jwt.sign({ sub: userId }, config.jwtSecret, {\n9      expiresIn: ACCESS_TTL,\n10   });\n11   const refreshToken = jwt.sign({ sub: userId, type: 'refresh' }, config.jwtSecret, {\n12     expiresIn: REFRESH_TTL,\n13   });\n14   return { accessToken, refreshToken };\n15 }\n16\n17 export function verify(token: string) {\n18   return jwt.verify(token, config.jwtSecret);\n19 }","is_error":false}]},"uuid":"u0027","timestamp":"2026-12-24T09:12:16.900Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Read","toolUseID":"toolu0021"},"uuid":"u0028","timestamp":"2026-12-24T09:12:16.900Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0024","content":"1  import { decode, issueTokens, verify } from '../src/auth';\n2\n3  describe('issueTokens', () => {\n4    beforeEach(() => jest.useFakeTimers());\n5    afterEach(() => jest.useRealTimers());\n...\n19   it('access token expires after 15 minutes', () => {\n20     const { accessToken } = issueTokens('u1');\n21     const { exp, iat } = decode(accessToken);\n22     expect(exp - iat).toBe(15 * 60);\n23   });\n24\n25   it('rejects an expired token', () => {\n26     const { accessToken } = issueTokens('u1');\n27     jest.advanceTimersByTime(16 * 60 * 1000);\n28     expect(() => verify(accessToken)).toThrow('jwt expired');\n29   });\n30 });","is_error":false}]},"uuid":"u0029","timestamp":"2026-12-24T09:12:17.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Read","toolUseID":"toolu0024"},"uuid":"u0030","timestamp":"2026-12-24T09:12:17.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0031","timestamp":"2026-12-24T09:12:17.000Z","shapeHash":"shape","base":"req0017","thread":{"type":"create"},"keep":4,"tail":["h0032","h0033"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0031","message":{"id":"msg0034","role":"assistant","model":"claude-opus-5-6","content":[{"type":"thinking","thinking":"expiresIn takes seconds when given a number; the code passes milliseconds."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":422,"cache_read_input_tokens":15289,"output_tokens":237}},"uuid":"u0035","timestamp":"2026-12-24T09:12:19.300Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0031","message":{"id":"msg0034","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"It is a unit mix-up: expiresIn takes seconds, the code passes milliseconds. Fixing it."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":422,"cache_read_input_tokens":15289,"output_tokens":237}},"uuid":"u0036","timestamp":"2026-12-24T09:12:20.000Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0031","message":{"id":"msg0034","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0037","name":"Edit","input":{"file_path":"src/auth.ts","old_string":"const ACCESS_TTL = 15 * 60 * 1000;","new_string":"const ACCESS_TTL = 15 * 60;"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":422,"cache_read_input_tokens":15289,"output_tokens":237}},"uuid":"u0038","timestamp":"2026-12-24T09:12:20.700Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Edit","toolUseID":"toolu0037"},"uuid":"u0039","timestamp":"2026-12-24T09:12:20.700Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0037","content":"The file src/auth.ts has been updated successfully.","is_error":false}]},"uuid":"u0040","timestamp":"2026-12-24T09:12:21.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Edit","toolUseID":"toolu0037"},"uuid":"u0041","timestamp":"2026-12-24T09:12:21.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0042","timestamp":"2026-12-24T09:12:21.100Z","shapeHash":"shape","base":"req0031","thread":{"type":"create"},"keep":6,"tail":["h0043","h0044"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0042","message":{"id":"msg0045","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0046","name":"Bash","input":{"command":"npm test -- auth","description":"Check the fix"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":251,"cache_read_input_tokens":15713,"output_tokens":31}},"uuid":"u0047","timestamp":"2026-12-24T09:12:23.400Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Bash","toolUseID":"toolu0046"},"uuid":"u0048","timestamp":"2026-12-24T09:12:23.400Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0046","content":" PASS  test/auth.test.ts\n  issueTokens\n    ✓ returns an access token (3 ms)\n    ✓ access token expires after 15 minutes (2 ms)\n    ✓ rejects an expired token (3 ms)\n\nTests:       3 passed, 3 total\nTime:        5.102 s","is_error":false}]},"uuid":"u0049","timestamp":"2026-12-24T09:12:31.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Bash","toolUseID":"toolu0046"},"uuid":"u0050","timestamp":"2026-12-24T09:12:31.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"uuid":"u0051","timestamp":"2026-12-24T09:12:26.500Z","sessionId":"demo","version":"2.1.337","isSidechain":false,"type":"attachment","attachment":{"type":"queued_command","prompt":"also cut the refresh token to 7 days","origin":{"kind":"human"},"humanTurn":true,"timestamp":"2026-12-24T09:12:26.500Z"},"rendered":[{"content":"\u003csystem-reminder>\nThe user sent a new message while you were working:\nalso cut the refresh token to 7 days\n\nThis is how Claude Code surfaces messages the user sends mid-turn — within the running turn, often alongside the next tool result, rather than as a separate conversation turn. Address the message above as you continue this turn.\n\u003c/system-reminder>"}]}
+{"type":"api-request","id":"req0052","timestamp":"2026-12-24T09:12:31.100Z","shapeHash":"shape","base":"req0042","thread":{"type":"create"},"keep":8,"tail":["h0053","h0054"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0052","message":{"id":"msg0055","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"The tests pass. Cutting the refresh token to 7 days as you asked."}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":197,"cache_read_input_tokens":15966,"output_tokens":87}},"uuid":"u0056","timestamp":"2026-12-24T09:12:33.400Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"assistant","requestRef":"req0052","message":{"id":"msg0055","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0057","name":"Edit","input":{"file_path":"src/auth.ts","old_string":"const REFRESH_TTL = 30 * 24 * 60 * 60;","new_string":"const REFRESH_TTL = 7 * 24 * 60 * 60;"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":197,"cache_read_input_tokens":15966,"output_tokens":87}},"uuid":"u0058","timestamp":"2026-12-24T09:12:34.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Edit","toolUseID":"toolu0057"},"uuid":"u0059","timestamp":"2026-12-24T09:12:34.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0057","content":"The file src/auth.ts has been updated successfully.","is_error":false}]},"uuid":"u0060","timestamp":"2026-12-24T09:12:34.500Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Edit","toolUseID":"toolu0057"},"uuid":"u0061","timestamp":"2026-12-24T09:12:34.500Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0062","timestamp":"2026-12-24T09:12:34.500Z","shapeHash":"shape","base":"req0052","thread":{"type":"create"},"keep":10,"tail":["h0063","h0064"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0062","message":{"id":"msg0065","role":"assistant","model":"claude-opus-5-6","content":[{"type":"tool_use","id":"toolu0066","name":"Bash","input":{"command":"npm test","description":"Run all tests"}}],"stop_reason":"tool_use","usage":{"input_tokens":2,"cache_creation_input_tokens":101,"cache_read_input_tokens":16165,"output_tokens":29}},"uuid":"u0067","timestamp":"2026-12-24T09:12:36.800Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PreToolUse","hookName":"PreToolUse:Bash","toolUseID":"toolu0066"},"uuid":"u0068","timestamp":"2026-12-24T09:12:36.800Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu0066","content":" PASS  test/auth.test.ts\n PASS  test/session.test.ts\n PASS  test/orders.test.ts\n\nTest Suites: 3 passed, 3 total\nTests:       27 passed, 27 total\nTime:        8.774 s","is_error":false}]},"uuid":"u0069","timestamp":"2026-12-24T09:12:46.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"attachment","attachment":{"type":"hook_success","hookEvent":"PostToolUse","hookName":"PostToolUse:Bash","toolUseID":"toolu0066"},"uuid":"u0070","timestamp":"2026-12-24T09:12:46.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0071","timestamp":"2026-12-24T09:12:46.100Z","shapeHash":"shape","base":"req0062","thread":{"type":"create"},"keep":12,"tail":["h0072","h0073"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0071","message":{"id":"msg0074","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"The auth tests are fixed and all 27 tests pass.\n\n- The access token lifetime was given in milliseconds, so it lasted 10 days instead of 15 minutes; it is in seconds now.\n- The refresh token went from 30 days to 7.\n\nBoth changes are in src/auth.ts."}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":79,"cache_read_input_tokens":16268,"output_tokens":90}},"uuid":"u0075","timestamp":"2026-12-24T09:12:50.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"user","message":{"role":"user","content":"suggest a commit message"},"origin":{"kind":"human"},"promptSource":"typed","uuid":"u0076","timestamp":"2026-12-24T10:24:50.100Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+{"type":"api-request","id":"req0077","timestamp":"2026-12-24T10:24:50.100Z","shapeHash":"shape","base":"req0071","thread":{"type":"create"},"keep":14,"tail":["h0078","h0079","h0080"],"params":{"model":"claude-opus-5-6"},"cacheControl":[{"path":["system",1],"value":{"type":"ephemeral","ttl":"1h","scope":"global"}},{"path":["messages",0],"value":{"type":"ephemeral","ttl":"1h"}}]}
+{"type":"assistant","requestRef":"req0077","message":{"id":"msg0081","role":"assistant","model":"claude-opus-5-6","content":[{"type":"text","text":"fix(auth): correct access token TTL and shorten refresh token to 7 days"}],"stop_reason":"end_turn","usage":{"input_tokens":2,"cache_creation_input_tokens":4825,"cache_read_input_tokens":11620,"output_tokens":35}},"uuid":"u0082","timestamp":"2026-12-24T10:24:52.900Z","sessionId":"demo","version":"2.1.337","isSidechain":false}
+</script>
+<script>const TurnParser = (() => {
+// Claude Code transcript (JSONL) -> turn model. The mod reads it live, turns.html in one go.
+// A turn is one request to the model and its response, as the Agent SDK docs define it.
+
+const CHARS_PER_TOKEN = 3.2 // only to split one request into blocks; totals come from usage
+const UNUSED = /^\{"type":"(?:api-request-blob|api-request-route|data-flow-records|file-history-[a-z]+|atis-latch|repl-mode|last-prompt|tools-used|call-started|session-owner|agent-name|mode|permission-mode|host-row)"/
+
+const ms = s => (s ? Date.parse(s) : NaN)
+const str = v => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v))
+
+function blockText(content) {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return str(content)
+  return content.map(b => (typeof b === 'string' ? b : b.type === 'text' ? b.text : b.type === 'image' ? '[image]' : str(b))).join('\n')
+}
+const renderedText = r => (Array.isArray(r) ? r.map(x => blockText(x.content)).join('\n') : '')
+
+// The end of a path names the file; its start is the same for every file of the project
+const shortPath = p => (/^(\/|[A-Za-z]:\\)/.test(p) ? p.split(/[\\/]/).slice(-2).join('/') : p)
+
+// mcp__server__tool names the tool last
+const toolName = n => String(n || '').replace(/^mcp__.+?__(?=[^_])/, '')
+
+function toolSummary(input, name) {
+  const i = input || {}
+  const v = i.command || (i.file_path && shortPath(String(i.file_path))) || i.pattern || i.query || i.url || i.description || i.skill || i.prompt || i.code
+  if (v) return String(v).slice(0, 400).replace(/\s+/g, ' ').trim()
+  if (name === 'Poll') return 'waits for what is still running'
+  const show = x => (Array.isArray(x) ? x.length + (x.length === 1 ? ' item' : ' items') : x && typeof x === 'object' ? '{…}' : String(x))
+  return Object.entries(i).slice(0, 3).map(([k, x]) => k + ': ' + show(x)).join(', ').slice(0, 400).replace(/\s+/g, ' ')
+}
+
+// Work in the background goes by its description, where it has one
+const aboutOf = (input, name) => plain(String((input && input.description) || toolSummary(input, name))).slice(0, 200)
+
+const HIDDEN = /<(system|system-reminder|tools-used-before-summary)>[\s\S]*?<\/\1>/g // said to Claude alone
+const TAG = /<\/?[a-z][\w-]*(?:\s[^<>]*)?\/?>/g
+const PATHS = /(^|[\s"'(`])\/(?:[\w.@+-]+\/){2,}([\w.@+-]+\/[\w.@+-]+)/g
+const plain = s => s.replace(HIDDEN, ' ').replace(TAG, ' ').replace(/(?:\x1b|\^\[)\[[\d;]*m/g, '').replace(PATHS, '$1$2').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim()
+
+// What a tool result says to a reader, and in two or three words. Some tools answer in shorthand
+// that only Claude can read: "(dispatched #12)", or events in tags. scripts: what each one is for
+function readable(body, call, scripts) {
+  const text = body.slice(0, 20000)
+  const started = /^\s*\(dispatched #(\d+)\)\s*$/.exec(text)
+  if (started) {
+    scripts.set(started[1], call)
+    return { about: 'started script #' + started[1], said: 'It runs on its own as script #' + started[1] + '. What it prints comes back through Poll.' }
+  }
+  const script = id => 'Script #' + id + (scripts.get(id) ? ' “' + scripts.get(id).slice(0, 60) + '”' : '')
+  const events = [...text.matchAll(/<event ([^>]*)>([\s\S]*?)(?:<\/event>|$)/g)].map(([, attrs, inner]) => {
+    const get = k => (new RegExp('\\b' + k + '="([^"]*)"').exec(attrs) || [])[1]
+    const [kind, id, words] = [get('kind') || 'event', get('eval'), plain(inner)]
+    if (kind === 'repl-eval' && id) {
+      if (/<error>/.test(inner)) return { about: 'script #' + id + ' failed', said: script(id) + ' failed: ' + words }
+      return words ? { about: 'output of script #' + id, said: script(id) + ' printed: ' + words } : { about: 'script #' + id + ' done', said: script(id) + ' finished and printed nothing.' }
+    }
+    if (kind === 'repl-status') {
+      const ids = [...new Set([...inner.matchAll(/#(\d+)/g)].map(m => m[1]))]
+      return { isWait: true, about: 'still running', said: ids.length === 1 ? script(ids[0]) + ' is still running. Nothing new yet.' : 'Scripts are still running. Nothing new yet.' }
+    }
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(inner)
+    return { about: kind.replace(/[-_]/g, ' '), said: summary ? plain(summary[1]) : words }
+  })
+  if (events.length) {
+    const told = events.some(e => !e.isWait) ? events.filter(e => !e.isWait) : events.slice(0, 1)
+    return { about: told[0].about + (told.length > 1 ? ' and ' + (told.length - 1) + ' more' : ''), said: told.map(e => e.said).join('\n') }
+  }
+  if (/^\s*(?:Command (?:is )?(?:running|was)[^\n]*background|Async agent launched)/.test(text)) return { about: 'runs in the background', said: 'It goes on by itself in the background. A notice tells Claude when it ends.' }
+  const cut = /<persisted-output>\s*Output too large \(([^)]*)\)[\s\S]*?(?:Preview[^\n]*:\n|$)/.exec(text)
+  if (cut) return { about: 'too long, cut', said: 'Too long to send whole (' + cut[1] + '), so Claude gets its start: ' + plain(text.slice(cut.index + cut[0].length)) }
+  const found = [...text.matchAll(/"type":"tool_reference","tool_name":"([^"]+)"/g)].map(m => toolName(m[1]))
+  if (found.length) return { about: found.length + (found.length === 1 ? ' tool' : ' tools') + ' found', said: 'Claude can use these now: ' + found.join(', ') }
+  const words = plain(text)
+  if (/^\(no pending events\)/.test(words)) return { about: 'nothing new', said: 'Nothing came in while it waited.' }
+  if (!words || /^\([\w ]*completed with no output\)$/.test(words)) return { about: 'no output', said: 'It ran and printed nothing.' }
+  if (words.startsWith('[image]')) return { about: 'an image', said: ('An image. ' + words.replace(/\[image\]|\[Image: source: [^\]]*\]/g, '').trim()).trim() }
+  return { about: '', said: words }
+}
+
+// On a continued message thread only the new messages are uploaded; the API adds the history.
+const isThread = req => !!(req && req.thread && req.thread.type === 'continue')
+
+// Splits the system blocks into the shared (globally cached) part and this session's own.
+function shapeText(shape, req) {
+  const sys = shape.system || []
+  const g = (req.cacheControl || []).find(c => c.value && c.value.scope === 'global' && c.path[0] === 'system')
+  const cut = g ? g.path[1] + 1 : sys.length
+  const shared = sys.slice(0, cut).map(s => s.text).join('\n\n')
+  return { shared, sharedChars: JSON.stringify(shape.tools || []).length + shared.length, own: sys.slice(cut).map(s => s.text).join('\n\n') }
+}
+
+function createReader({ sidechain = false, keepText = Infinity } = {}) {
+  const session = { title: '', model: '', version: '', exact: false, skipped: 0, segs: [], turns: [], prompts: [], events: [], pending: [], queue: [], sent: [], jobs: [] }
+  const shapes = new Map()
+  const byReq = new Map()
+  const byMsg = new Map()
+  const tools = new Map()
+  const reports = new Map() // tool_use id -> background notification
+  const scripts = new Map() // script number -> what it is for
+  const recent = new Map() // the last messages by uuid: a compaction names the ones it keeps
+  let kept = []
+  const ended = new Set()
+  const inner = new Map() // calls made inside a script: id -> its tool, and what it is about
+  let chain = [] // the blocks the model sees since the last reset, in order
+  let epoch = 0
+  let reset = true
+  let compact = null
+  let cur = null
+  let settled = 0
+
+  const makeSeg = (kind, label, body, extra) => {
+    const seg = Object.assign({ id: session.segs.length, kind, label, text: body.slice(0, keepText), chars: body.length, tokens: 0, est: true }, extra)
+    session.segs.push(seg)
+    return seg
+  }
+  const addSeg = (...args) => {
+    const seg = makeSeg(...args)
+    session.pending.push(seg)
+    return seg
+  }
+  const extend = (seg, body) => {
+    const gap = seg.chars ? '\n\n' : ''
+    if (seg.text.length < keepText) seg.text = (seg.text + gap + body).slice(0, keepText)
+    seg.chars += gap.length + body.length
+  }
+  // What Claude Code adds to the first request is one "project context" block, later ones reminders.
+  const addNote = (name, body) => {
+    const kind = reset ? 'context' : 'reminder'
+    const seg = session.pending.find(s => s.kind === kind) || addSeg(kind, kind === 'context' ? 'Project context' : 'System reminder', '', { parts: [] })
+    seg.parts.push({ name, chars: body.length })
+    extend(seg, body)
+  }
+
+  function openTurn(req, t) {
+    if (cur && !cur.blocks.length && !cur.usage) { // sent again before any response
+      cur.retries++
+      cur.cut = null
+      cur.fresh = cur.fresh.concat(session.pending)
+      chain.push(...session.pending)
+      session.pending = []
+      if (req) { byReq.set(req.id, cur); cur.t = t; cur.thread = isThread(req) }
+      if (cur.prompt) { // a new prompt may have joined: settle groups it again
+        const group = session.prompts[session.prompts.length - 1]
+        if (cur.opens) session.prompts.pop()
+        else group.turns.pop()
+        cur.prompt = 0
+      }
+      return cur
+    }
+    if (reset) {
+      const shape = req && shapes.get(req.shapeHash)
+      const body = shape ? shapeText(shape, req) : null
+      const seg = makeSeg('system', 'Tools + system prompt', body ? body.shared : '(This transcript has no request records.)', { toolNames: shape ? (shape.tools || []).map(x => x.name || x.type) : [] })
+      seg.chars = body ? body.sharedChars : 0
+      if (body && body.own) addNote('system prompt (this session)', body.own)
+      const isContext = s => s.kind === 'context'
+      session.pending = [seg, ...session.pending.filter(isContext), ...session.pending.filter(s => !isContext(s))]
+      chain = []
+      epoch++
+    }
+    const ttl = ((req && req.cacheControl) || []).map(c => c.value && c.value.ttl).filter(Boolean).pop() || null
+    cur = { n: session.turns.length + 1, reqId: req ? req.id : null, t, model: req && req.params ? req.params.model : '', ttl, thread: isThread(req), reset, compact, epoch, chain, from: chain.length, fresh: session.pending, blocks: [], tools: [], hooks: [], usage: null, stop: null, cut: null, retries: 0, reply: null, compacts: [] }
+    chain.push(...session.pending)
+    session.turns.push(cur)
+    if (req) byReq.set(req.id, cur)
+    session.pending = []
+    reset = false
+    compact = null
+    return cur
+  }
+
+  function onAttachment(d, t) {
+    const a = d.attachment || {}
+    const body = renderedText(d.rendered)
+    if (a.type === 'queued_command') {
+      const said = blockText(a.prompt)
+      if (a.humanTurn || (a.origin && a.origin.kind === 'human')) addSeg('steer', 'Mid-turn message', body || said, { said, queuedAt: ms(a.timestamp) || t })
+      else notify(body || said, said, t)
+      return
+    }
+    if (a.hookEvent && cur) cur.hooks.push({ event: a.hookEvent, name: a.hookName, toolUseId: a.toolUseID })
+    if (body) addNote(a.hookName || a.type, body)
+  }
+
+  function notify(body, said, t) {
+    onNews(body, t)
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(body)
+    const seg = addSeg('notification', 'Notification', body, { said: plain(summary ? summary[1] : said).slice(0, 600) })
+    const of = /<tool-use-id>([^<]+)</.exec(body)
+    if (of) reports.set(of[1], seg)
+  }
+
+  // Work that outlives the call that started it: a shell command, a subagent, a monitor, a script.
+  // Its end arrives on its own, first of all in the queue
+  function begin(id, kind, name, t, toolUseId) {
+    if (!id) return
+    // What a script starts is written down when the script ends, which can be after that work has
+    if (ended.has(id) && kind !== 'script') return
+    session.jobs = session.jobs.filter(j => j.id !== id) // script numbers start over with each run of Claude Code
+    session.jobs.push({ id, kind, name: String(name || '').slice(0, 200), start: t, end: null, toolUseId })
+  }
+  function finish(id, t) {
+    ended.add(id)
+    const job = session.jobs.find(j => j.id === id && !j.end)
+    if (job) job.end = t
+  }
+  function onJob(d, t, toolUseId) {
+    const r = d.toolUseResult
+    if (!r || typeof r !== 'object') return
+    const call = tools.get(toolUseId) || inner.get(toolUseId)
+    const about = call && call.about
+    if (r.backgroundTaskId) begin(r.backgroundTaskId, 'command', about, t, toolUseId)
+    else if (r.isAsync && r.agentId) begin(r.agentId, 'agent', r.description || about, t, toolUseId)
+    else if (r.resumedAgentId) {
+      const before = session.jobs.find(j => j.id === r.resumedAgentId)
+      ended.delete(r.resumedAgentId)
+      begin(r.resumedAgentId, 'agent', before ? before.name : about, t, toolUseId)
+    } else if (r.taskId && call && call.name === 'Monitor') begin(r.taskId, 'monitor', about, t, toolUseId)
+    else if (r.task_id && call && call.name === 'TaskStop') finish(r.task_id, t)
+  }
+  // <status> tells an end from a monitor's running commentary
+  function onNews(text, t) {
+    if (/<status>/.test(text)) for (const [, id] of text.matchAll(/<task-id>([^<]+)<\/task-id>/g)) finish(id, t)
+    for (const [, id] of text.matchAll(/<event [^>]*?kind="repl-eval"[^>]*? eval="(\d+)"/g)) finish('#' + id, t)
+  }
+
+  function remember(d, who, body, text) {
+    if (!d.uuid || !body) return
+    recent.set(d.uuid, { who, chars: body.length, text: String(text).slice(0, 160).replace(/\s+/g, ' ').trim() })
+    if (recent.size > 200) recent.delete(recent.keys().next().value)
+  }
+
+  // The conversation so far gives way to a summary, which the next row holds
+  function onCompact(d, t) {
+    const c = d.compactMetadata || {}
+    session.pending = []
+    reset = true
+    compact = c
+    kept = ((c.preservedMessages && c.preservedMessages.uuids) || []).map(id => recent.get(id)).filter(Boolean)
+    if (cur) cur.compacts.push({ at: t, trigger: c.trigger || 'manual', before: c.preTokens || 0, after: c.postTokens || 0, took: c.durationMs || 0, focus: '' })
+  }
+
+  function onSummary(d, c) {
+    const body = blockText(c)
+    const words = plain(body)
+    const start = words.indexOf('Summary:')
+    addSeg('summary', 'Compaction summary', body + (d.modelOnlyText ? '\n\n' + d.modelOnlyText : ''), { said: (start < 0 ? words : words.slice(start + 8)).trim().slice(0, 600), of: cur ? cur.n + '.' + (cur.compacts.length - 1) : '' })
+    for (const [who, label] of [['you', 'Last messages'], ['claude', 'Last replies'], ['tool', 'Last tool results']]) {
+      const own = kept.filter(k => k.who === who)
+      if (own.length) addSeg('kept', label, own.map(k => k.text).join('\n\n'), { who, said: own.map(k => '“' + k.text + '”').join(' ') }).chars = own.reduce((n, k) => n + k.chars, 0)
+    }
+    kept = []
+  }
+
+  // A slash command. One that Claude Code answers itself leaves its output next, and is no message
+  function onCommand(body, t) {
+    const name = ((/<command-name>\/?([^<]*)</.exec(body) || [])[1] || '').trim()
+    const args = ((/<command-args>([\s\S]*?)<\/command-args>/.exec(body) || [])[1] || '').trim()
+    if (name === 'clear') return void addNote('command', body)
+    if (name === 'compact') {
+      const last = cur && cur.compacts[cur.compacts.length - 1]
+      if (last) last.focus = args
+      return void addNote('command', body)
+    }
+    addSeg('prompt', 'Prompt', body, { said: ('/' + name + ' ' + args).trim(), at: t, isCommand: true })
+  }
+
+  // A turn that ends before its time: you stopped it, or the request failed
+  function cut(by, text, t) {
+    if (cur && (!cur.usage || !cur.stop || cur.stop === 'tool_use')) cur.cut = { t, by, text }
+  }
+
+  function onUser(d, t) {
+    const c = d.message && d.message.content
+    if (d.isCompactSummary) return onSummary(d, c)
+    if (d.isVirtual) for (const b of Array.isArray(c) ? c : []) if (b.type === 'tool_result') onJob(d, t, b.tool_use_id)
+    if (d.isVirtual || d.isVisibleInTranscriptOnly) return
+    const texts = []
+    for (const b of Array.isArray(c) ? c : [{ type: 'text', text: str(c) }]) {
+      if (b.type !== 'tool_result') { texts.push(b); continue }
+      const tool = tools.get(b.tool_use_id)
+      const answer = blockText(b.content)
+      const { about, said } = readable(answer, tool ? tool.summary : '', scripts)
+      onJob(d, t, b.tool_use_id)
+      if (about.startsWith('started script #')) begin(about.slice(15), 'script', tool && tool.summary, t, b.tool_use_id)
+      else if (tool && tool.name === 'Poll') onNews(answer, t)
+      const seg = addSeg('tool_result', (tool ? tool.name : 'Tool') + ' result', answer, { toolUseId: b.tool_use_id, isError: !!b.is_error, about, said: said.slice(0, 600) })
+      if (tool) { tool.end = t; tool.isError = !!b.is_error; tool.result = seg }
+    }
+    if (!texts.length) {
+      const results = session.pending.filter(s => s.kind === 'tool_result').slice(-(Array.isArray(c) ? c.length : 0))
+      return remember(d, 'tool', blockText(c), results.map(s => s.said).join(' '))
+    }
+    const body = blockText(texts)
+    const origin = d.origin && d.origin.kind
+    if (/^\s*<command-(?:name|message)>/.test(body)) return onCommand(body, t)
+    if (/^\s*<local-command-/.test(body)) {
+      const i = session.pending.findIndex(s => s.isCommand)
+      if (i >= 0) addNote('command', session.pending.splice(i, 1)[0].text)
+      return void addNote('command output', body)
+    }
+    if (/^\[Request interrupted by user[^\]]*\]$/.test(body.trim())) {
+      cut('you', '', t)
+      return void addNote('interrupted', body)
+    }
+    remember(d, 'you', body, body)
+    if (d.isMeta) addNote('meta', body)
+    else if (origin && origin !== 'human') notify(body, body, t)
+    else addSeg('prompt', sidechain ? 'Task' : 'Prompt', body, { said: body, at: t })
+  }
+
+  function onAssistant(d, t) {
+    const m = d.message || {}
+    if (d.isVirtual) for (const b of Array.isArray(m.content) ? m.content : []) if (b.type === 'tool_use') inner.set(b.id, { name: toolName(b.name), about: aboutOf(b.input, b.name) })
+    if (d.isApiErrorMessage) cut('error', blockText(m.content), t)
+    if (d.isVirtual || !m.id || m.model === '<synthetic>') return
+    let turn = byMsg.get(m.id)
+    if (!turn) {
+      turn = byReq.get(d.requestRef && (typeof d.requestRef === 'string' ? d.requestRef : d.requestRef.id))
+      if (!turn || turn.msgId) turn = cur && !cur.msgId ? cur : openTurn(null, t)
+      turn.msgId = m.id
+      turn.model = m.model || turn.model
+      byMsg.set(m.id, turn)
+      turn.reply = makeSeg('reply', 'Reply ' + turn.n, '', { est: false })
+      session.pending.unshift(turn.reply)
+    }
+    const spoken = (Array.isArray(m.content) ? m.content : []).filter(b => b.type === 'text' || b.type === 'tool_use')
+    remember(d, 'claude', blockText(spoken), spoken.map(b => (b.type === 'text' ? b.text : 'asks for ' + toolName(b.name))).join(' '))
+    for (const b of Array.isArray(m.content) ? m.content : []) {
+      const isTool = b.type === 'tool_use'
+      const text = isTool ? JSON.stringify(b.input ?? {}) : b.text || b.thinking || ''
+      const name = b.name && toolName(b.name)
+      turn.blocks.push({ type: b.type, t, name, input: keepText === Infinity ? b.input : undefined, text: text.slice(0, keepText), id: b.id, summary: isTool ? toolSummary(b.input, name) : text.slice(0, 400).replace(/\s+/g, ' ').trim() })
+      extend(turn.reply, isTool ? 'tool_use ' + b.name + '\n' + JSON.stringify(b.input, null, 2) : b.type === 'thinking' ? 'thinking\n' + (b.thinking || '(not saved in the transcript)') : text)
+      if (isTool) {
+        const tool = { id: b.id, name, summary: toolSummary(b.input, name), about: aboutOf(b.input, name), start: t, end: null, result: null, isError: false }
+        tools.set(b.id, tool)
+        turn.tools.push(tool)
+      }
+    }
+    if (m.usage) turn.usage = m.usage
+    if (m.stop_reason) turn.stop = m.stop_reason
+  }
+
+  // What waits for Claude: your messages, and notices from background work. A desktop session
+  // records that a message waits, but its text only once it leaves
+  function onQueue(d, t) {
+    const text = d.content || ''
+    if (d.operation === 'enqueue') onNews(text, t)
+    if (d.operation === 'enqueue') {
+      session.queue.push({ at: t, text: text.slice(0, keepText) })
+      if (!text.startsWith('<')) session.sent = [...session.sent.slice(-49), t]
+    }
+    else if (d.operation === 'dequeue') session.queue.shift()
+    else if (d.operation === 'remove') {
+      const cut = text.slice(0, keepText)
+      const i = session.queue.findIndex(q => q.text === cut)
+      session.queue.splice(i < 0 ? Math.max(0, session.queue.findIndex(q => !q.text)) : i, 1)
+    } else session.queue = [] // taken back into the prompt
+  }
+
+  function push(d) {
+    if (d.version) session.version = d.version
+    if (d.isSidechain && !sidechain) return
+    const t = ms(d.timestamp)
+    switch (d.type) {
+      case 'custom-title': session.title = d.customTitle || session.title; break
+      case 'ai-title': session.title = session.title || d.aiTitle; break
+      case 'queue-operation': onQueue(d, t); break
+      case 'api-request-shape': shapes.set(d.shapeHash, d.shape); break
+      case 'api-request': session.exact = true; openTurn(d, t); break
+      case 'system':
+        if (d.subtype === 'compact_boundary') onCompact(d, t)
+        break
+      case 'attachment': onAttachment(d, t); break
+      case 'user': onUser(d, t); break
+      case 'assistant': onAssistant(d, t); break
+    }
+  }
+
+  // Called after new rows: shares out the tokens and groups turns under their prompt.
+  function settle() {
+    for (let i = settled; i < session.turns.length; i++) {
+      const x = session.turns[i]
+      const prev = session.turns[i - 1] || null
+      sizeTurn(x, prev)
+      if (x.prompt) continue
+      const own = x.fresh.find(s => s.kind === 'prompt')
+      x.opens = !prev || !!own || (!!prev.stop && prev.stop !== 'tool_use')
+      if (x.opens) session.prompts.push({ n: session.prompts.length + 1, lead: own || x.fresh.find(s => s.kind === 'notification' || s.kind === 'summary') || null, turns: [] })
+      const group = session.prompts[session.prompts.length - 1]
+      group.turns.push(x.n)
+      x.prompt = group.n
+    }
+    settled = Math.max(0, session.turns.length - 2)
+    const last = session.turns[session.turns.length - 1]
+    // Blocks not sent yet: estimated until the next usage arrives
+    for (const s of session.pending) s.tokens = last && s === last.reply ? last.out : guess(s)
+    session.model = last ? last.model : ''
+    return session
+  }
+
+  return {
+    session,
+    push,
+    settle,
+    feed(text) {
+      for (const line of text.split('\n')) {
+        if (!line.trim() || UNUSED.test(line)) continue
+        let row
+        try { row = JSON.parse(line) } catch { session.skipped++; continue }
+        push(row)
+      }
+    },
+    // What a subagent handed back: a notification, or its tool result
+    reportOf: id => reports.get(id) || (tools.get(id) && tools.get(id).result) || null,
+  }
+}
+
+const guess = s => Math.max(1, Math.round(s.chars / CHARS_PER_TOKEN))
+
+function spread(segs, total) {
+  const sum = segs.reduce((a, s) => a + Math.max(1, s.chars), 0)
+  let left = total
+  segs.forEach((s, i) => {
+    s.tokens = i === segs.length - 1 ? left : Math.round((total * Math.max(1, s.chars)) / sum)
+    left -= s.tokens
+  })
+}
+
+function sizeTurn(x, prev) {
+  const base = x.reset ? null : prev
+  const u = x.usage
+  const reply = base ? x.fresh.find(s => s === base.reply) : null
+  const rest = x.fresh.filter(s => s !== reply)
+  const idle = prev ? x.t - lastTime(prev) : 0
+  const isExpired = idle > (x.ttl === '1h' ? 36e5 : 3e5)
+  if (reply) reply.tokens = base.out
+  x.isOpen = !u
+  if (!u) { // waiting for the response: estimated from the previous request
+    for (const s of rest) s.tokens = guess(s)
+    const fresh = x.fresh.reduce((a, s) => a + s.tokens, 0)
+    const sys = x.chain[0]
+    x.total = (base ? base.total : 0) + fresh
+    x.read = base && !isExpired ? base.total : sys && sys.kind === 'system' ? sys.tokens : 0
+    x.write = x.total - x.read
+    x.input = x.out = 0
+  } else {
+    x.read = u.cache_read_input_tokens || 0
+    x.write = u.cache_creation_input_tokens || 0
+    x.input = u.input_tokens || 0
+    x.out = u.output_tokens || 0
+    x.total = x.read + x.write + x.input
+    if (!base) {
+      const sys = x.fresh.find(s => s.kind === 'system')
+      const others = x.fresh.filter(s => s !== sys)
+      const g = sys ? sys.chars / CHARS_PER_TOKEN : 0
+      const isAnchored = sys && x.read > 0 && x.read < x.total && (!g || (g > x.read * 0.3 && g < x.read * 3))
+      if (isAnchored) { sys.tokens = x.read; sys.est = false; spread(others, x.total - x.read) }
+      else spread(x.fresh, x.total)
+    } else {
+      const room = x.total - base.total - (reply ? reply.tokens : 0)
+      if (room >= rest.length && rest.length) {
+        spread(rest, room)
+        if (rest.length === 1) rest[0].est = false
+      } else if (!rest.length && reply && x.total > base.total) reply.tokens = x.total - base.total
+      else for (const s of rest) s.tokens = guess(s)
+    }
+  }
+  x.whole = !!base && Math.abs(x.read - base.total) <= 8 // the whole previous request came from cache
+  x.cold = base && x.read < base.total * 0.95 ? { idle, ttl: x.ttl, reason: base.model !== x.model ? 'model' : isExpired ? 'ttl' : 'prefix' } : null
+}
+
+// The blocks the model sees this turn, and how much of each came from cache.
+// The cache is one unbroken prefix, so its edge in usage is carried over to the blocks.
+function packetOf(x) {
+  const all = x.chain.slice(0, x.from + x.fresh.length)
+  if (x.whole) return all.map((seg, i) => ({ seg, hit: i < x.from ? 1 : 0 }))
+  const sum = all.reduce((a, s) => a + s.tokens, 0) || 1
+  const edge = (x.read / (x.total || 1)) * sum
+  let at = 0
+  return all.map(seg => {
+    const hit = seg.tokens ? (edge - at) / seg.tokens : at < edge ? 1 : 0
+    at += seg.tokens
+    return { seg, hit: hit > 0.97 ? 1 : hit < 0.03 ? 0 : hit }
+  })
+}
+
+function lastTime(x) {
+  return Math.max(x.t || 0, ...x.blocks.map(b => b.t || 0), ...x.tools.map(k => k.end || 0))
+}
+
+// The events of one turn in order. later: the blocks of the next request, or those not sent yet.
+function turnEvents(x, later) {
+  const ev = []
+  if (x.opens) ev.push({ type: 'prompt', turn: x, t: x.t })
+  ev.push({ type: 'request', turn: x, t: x.t })
+  const phase = x.blocks.map((block, i) => ({ type: 'block', turn: x, block, of: i, t: block.t }))
+  const done = Math.max(x.t, ...x.blocks.map(b => b.t))
+  if (x.usage && (x.stop || !x.cut)) phase.push({ type: 'stop', turn: x, t: done })
+  for (const tool of x.tools) {
+    phase.push({ type: 'tool_start', turn: x, tool, of: tool.id, t: Math.max(done, tool.start) })
+    if (tool.end) phase.push({ type: 'tool_end', turn: x, tool, of: tool.id, t: Math.max(done, tool.end) })
+  }
+  for (const seg of later) if (seg.kind === 'steer') phase.push({ type: 'steer', turn: x, seg, of: seg.id, t: Math.max(x.t, seg.queuedAt || x.t) })
+  if (x.cut) phase.push({ type: 'cut', turn: x, t: Math.max(lastTime(x), x.cut.t) })
+  const sorted = phase.map((e, k) => [e, k]).sort((a, b) => a[0].t - b[0].t || a[1] - b[1]).map(([e]) => e)
+  return ev.concat(sorted)
+}
+
+// Reads a finished transcript in one go (turns.html).
+function parse(text) {
+  const reader = createReader()
+  reader.feed(text)
+  const s = reader.settle()
+  if (s.turns.length && !s.turns[s.turns.length - 1].usage) s.turns.pop()
+  s.turns.forEach((x, i) => {
+    x.old = x.chain.slice(0, x.from)
+    x.packet = packetOf(x)
+    const next = s.turns[i + 1]
+    s.events.push(...turnEvents(x, next ? next.fresh : s.pending))
+  })
+  s.events.forEach((e, i) => { e.i = i })
+  return s
+}
+
+return { parse, lastTime };
+})();</script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const nf = new Intl.NumberFormat('en-US');
+  const num = (n) => nf.format(Math.round(n));
+  const short = (n) => n >= 1e6 ? (n / 1e6).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'M' : n >= 10000 ? (n / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + 'k' : num(n);
+  const dec = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 1 });
+  const dur = (ms) => !(ms >= 0) ? '' : ms < 1000 ? Math.round(ms) + ' ms' : ms < 6e4 ? dec(ms / 1000) + ' s' : ms < 72e5 ? Math.round(ms / 6e4) + ' min' : dec(ms / 36e5) + ' h';
+  const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const h = (tag, cls, ...kids) => {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    for (const k of kids) if (k != null && k !== false) el.append(k);
+    return el;
+  };
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isFixed = (s) => s.kind === 'system' || s.kind === 'context';
+
+  let S, talkSpans, step = 0, timer = null;
+
+  function load(text) {
+    const parsed = TurnParser.parse(text);
+    if (!parsed.turns.length) return false;
+    stop();
+    S = parsed; step = 0;
+    $('#title').textContent = S.title || 'Untitled session';
+    $('#model').textContent = [S.model, S.exact ? '' : 'no request records, turns are inferred'].filter(Boolean).join(' · ');
+    $('#seek').max = S.events.length - 1;
+    const at = new Map();
+    for (const e of S.events) {
+      if (!at.has(e.turn)) at.set(e.turn, { start: new Map(), end: new Map(), blocks: new Map(), steer: [] });
+      const a = at.get(e.turn);
+      if (e.type === 'block') a.blocks.set(e.block, e.i);
+      else if (e.type === 'tool_start') a.start.set(e.tool, e.i);
+      else if (e.type === 'tool_end') a.end.set(e.tool, e.i);
+      else if (e.type === 'steer') a.steer.push(e);
+      else a[e.type] = e.i;
+    }
+    S.at = at;
+    buildTalk();
+    buildStairs();
+    return true;
+  }
+
+  // --- Conversation: each line shows during steps [from, until) ---
+  function buildTalk() {
+    const conv = $('#conv');
+    conv.replaceChildren(); talkSpans = [];
+    const put = (el, from, until = Infinity) => { el.hidden = true; talkSpans.push({ el, from, until }); conv.append(el); };
+    const say = (cls, mark, text, seg) => {
+      const el = h('div', 'say ' + cls, h('span', '', mark), h('span', '', text));
+      if (seg) el.dataset.said = seg.id;
+      return el;
+    };
+    S.turns.forEach((x, i) => {
+      const a = S.at.get(x);
+      const nextReq = S.turns[i + 1] ? S.at.get(S.turns[i + 1]).request : Infinity;
+      if (x.opens) for (const s of x.fresh) if (['prompt', 'notification', 'summary'].includes(s.kind)) put(say('user', '>', clip(s.said || s.text, 1200), s), a.prompt);
+      for (const b of x.blocks) {
+        const at = a.blocks.get(b);
+        if (b.type === 'tool_use') {
+          const el = say('', '⏺', '');
+          el.lastChild.append(h('b', '', b.name), '(' + clip(b.summary, 160) + ')');
+          put(el, at);
+          const tool = x.tools.find((t) => t.id === b.id), s = a.start.get(tool), e = a.end.get(tool);
+          if (s != null) put(say('out', '⎿', 'running…'), s, e == null ? nextReq : e);
+          if (e != null && tool.result) {
+            const lines = tool.result.text.trim().split('\n');
+            put(say('out', '⎿', lines.slice(0, 4).map((l) => l.slice(0, 200)).join('\n') + (lines.length > 4 ? '\n… +' + (lines.length - 4) + ' lines' : '')), e);
+          }
+        } else if (b.type === 'text') { if (b.text) put(say('', '⏺', b.text), at); }
+        else put(say('dim', '✻', b.text ? clip(b.text, 300) : 'thinking'), at);
+      }
+      for (const e of a.steer) {
+        put(say('user queued', '>', e.seg.said + '\n(queued)', e.seg), e.i, nextReq);
+        put(say('user steer', '>', e.seg.said), nextReq);
+      }
+    });
+  }
+
+  // --- Staircase: the blocks of every request ---
+  function buildStairs() {
+    const box = $('#stairs');
+    box.replaceChildren(h('h2', '', 'What the model sees on every turn', h('span', '', h('i'), 'from cache'), h('span', '', h('i', 'n'), 'newly processed')));
+    for (const x of S.turns) {
+      const row = h('div');
+      let list = x.packet;
+      const cut = list.length > 34 ? list.length - 32 : 0;
+      list.forEach((p, k) => {
+        if (cut && k >= 2 && k < cut) { if (k === 2) row.append(h('small', '', '+' + (cut - 2))); return; }
+        row.append(h('u', (isFixed(p.seg) ? 'w ' : '') + (p.hit > 0.5 ? '' : p.seg.kind === 'steer' && k >= x.old.length ? 'steer' : 'new')));
+      });
+      const el = h('button', 'stair', h('b', '', 'Turn ' + x.n), row, h('span', '', short(x.total) + ' tokens, ' + short(x.write + x.input) + ' new'));
+      el.dataset.turn = x.n;
+      el.onclick = () => { stop(); go(S.at.get(x).request); };
+      box.append(el);
+    }
+  }
+
+  // --- Scene: what is on each side at a step? ---
+  function chip(seg, key, cls, mini) {
+    const said = seg.said && !mini ? ' “' + clip(seg.said, 22) + '”' : '';
+    const c = h('button', 'chip ' + (mini ? 'mini ' : '') + (seg.kind === 'steer' ? 'steer ' : '') + cls);
+    if (!mini) c.append(h('span', '', seg.label + said), h('small', '', (seg.est ? '~' : '') + short(seg.tokens)));
+    c.title = seg.label + ', ' + (seg.est ? 'about ' : '') + num(seg.tokens) + ' tokens';
+    c.setAttribute('aria-label', c.title);
+    c.dataset.k = key;
+    c.onclick = () => detail(seg.label, (seg.est ? 'About ' : '') + num(seg.tokens) + ' tokens' + (seg.parts ? '. Holds: ' + seg.parts.map((p) => p.name).join(', ') : ''), (seg.toolNames && seg.toolNames.length ? 'tools: ' + seg.toolNames.join(', ') + '\n\n' : '') + seg.text);
+    return c;
+  }
+  // Older blocks shrink to squares; the setup and this turn's new blocks keep their labels.
+  function lay(items, box, prefix) {
+    const minis = items.filter((p) => p.mini).length;
+    let skip = minis > 40 ? minis - 28 : 0;
+    const nodes = [];
+    for (const p of items) {
+      if (p.mini && skip > 0) {
+        if (nodes.more) nodes.more.count++;
+        else { nodes.more = { count: 1, el: h('span', 'chip') }; nodes.push(nodes.more.el); }
+        skip--;
+        continue;
+      }
+      const c = chip(p.seg, prefix + p.seg.id, p.cls, p.mini);
+      if (p.hit > 0 && p.hit < 1) c.style.setProperty('--hit', p.hit * 100 + '%');
+      nodes.push(c);
+    }
+    if (nodes.more) nodes.more.el.append(h('span', '', '+' + nodes.more.count), h('small', '', 'blocks'));
+    box.replaceChildren(...nodes);
+  }
+
+  function scene(e, animate) {
+    const x = e.turn, a = S.at.get(x), i = e.i;
+    const old = new Map();
+    if (animate) document.querySelectorAll('[data-k]').forEach((el) => old.set(el.dataset.k, el.getBoundingClientRect()));
+    if (animate) document.querySelectorAll('[data-said]').forEach((el) => { if (!el.hidden) old.set('t' + el.dataset.said, el.getBoundingClientRect()); });
+
+    // Claude Code's side: the whole conversation and the blocks not sent yet
+    const sent = i >= a.request;
+    const items = x.old.map((seg) => ({ seg, cls: '', mini: !isFixed(seg) }));
+    for (const seg of x.fresh) items.push({ seg, cls: sent ? '' : 'new' });
+    if (i >= a.stop) items.push({ seg: x.reply, cls: 'reply' });
+    for (const [tool, at] of a.end) if (i >= at && tool.result) items.push({ seg: tool.result, cls: 'new' });
+    for (const s of a.steer) if (i >= s.i) items.push({ seg: s.seg, cls: 'new queued' });
+    lay(items, $('#ctx'), 'c');
+    $('#jobs').replaceChildren(...[...a.start].filter(([, at]) => i >= at).map(([t]) => {
+      const done = a.end.has(t) && i >= a.end.get(t);
+      const hooks = [...new Set(x.hooks.filter((k) => k.toolUseId === t.id).map((k) => k.event))];
+      const el = h('div', 'job', !done && h('i'), h('code', '', t.name + ' ' + clip(t.summary, 80)), h('span', '', done ? dur(t.end - t.start) + (t.isError ? ', failed' : '') + (hooks.length ? ', hook: ' + hooks.join(', ') : '') : 'running'));
+      el.dataset.k = 'j' + t.id;
+      return el;
+    }));
+
+    // Claude's side: filled only while a request is open
+    const open = i >= a.request && i <= a.stop;
+    const between = i > a.stop && !a.start.size && a.steer.length;
+    $('#claude').classList.toggle('on', open);
+    if (open) lay(x.packet.map((p, k) => ({ seg: p.seg, hit: p.hit, mini: k < x.old.length && !isFixed(p.seg), cls: p.hit === 1 ? '' : p.hit === 0 ? 'new' : 'part' })), $('#sent'), 's');
+    else $('#sent').replaceChildren();
+    $('#got').replaceChildren(...(open ? x.blocks.filter((b) => i >= a.blocks.get(b)).map((b, k) => {
+      const tool = b.type === 'tool_use';
+      const c = h('button', 'chip reply', h('span', '', tool ? 'tool_use: ' + b.name : b.type), h('small', '', clip(tool ? b.summary : b.text, 40) || 'not saved'));
+      c.dataset.k = 'g' + k;
+      c.onclick = () => detail(b.type, 'A block of the reply in turn ' + x.n, tool ? JSON.stringify({ type: 'tool_use', id: b.id, name: b.name, input: b.input }, null, 2) : b.text || 'The transcript does not hold this block.');
+      return c;
+    }) : []));
+    const note = $('#note');
+    note.replaceChildren();
+    if (open && i >= a.stop) {
+      const u = h('dl', 'usage');
+      for (const [k, v, c] of [['stop_reason', x.stop || '?', 'r'], ['cache_read', num(x.read), ''], ['cache_write', num(x.write), 'n'], ['input', num(x.input), 'n'], ['output', num(x.out), 'r']]) u.append(h('div', c, h('dt', '', k), h('dd', '', v)));
+      note.append(u);
+    } else if (!open) note.append(h('p', 'empty', x.n === 1 && i < a.request ? 'No request yet.' : x.thread ? 'Idle. The API keeps a copy of the conversation for a short while, but the model reads all of it again every turn.' : 'Empty. The model remembers nothing between requests: next turn it reads the whole conversation again.'));
+    $('#link').replaceChildren(...(open ? [h('b', '', x.thread ? '↑ ~' + num(moving(x).reduce((n, s) => n + s.tokens, 0)) + ' tokens sent, the model reads ' + num(x.total) : '↑ ' + num(x.total) + ' tokens sent'), i >= a.stop && h('b', 'down', '↓ ' + num(x.out) + ' tokens back')].filter(Boolean) : [between ? '' : 'no open request']));
+
+    if (animate && !still) fly(old, x);
+  }
+
+  // FLIP: every block flies in from where it was a step ago, or from where it was made.
+  // On a thread the API already holds the history and the last reply; only the other new blocks travel.
+  const moving = (x) => x.thread ? x.fresh.filter((s) => s.kind !== 'reply') : x.packet.map((p) => p.seg);
+  function fly(old, x) {
+    const speed = Number($('#speed').value);
+    let late = 0;
+    const travels = new Set(moving(x).map((s) => String(s.id)));
+    for (const el of document.querySelectorAll('#scene [data-k]')) {
+      const key = el.dataset.k, id = key.slice(1), now = el.getBoundingClientRect();
+      let from = old.get(key), ms = 420, wait = 0;
+      if (!from && key[0] === 's' && travels.has(id)) {
+        const src = document.querySelector('[data-k="c' + id + '"]');
+        from = old.get('c' + id) || (src && src.getBoundingClientRect());
+        ms = 700;
+        if (el.classList.contains('new')) wait = 160 + Math.min(late++, 8) * 90;
+      } else if (!from && key[0] === 'c') {
+        const seg = S.segs[id];
+        if (seg === x.reply) from = old.get('g0');
+        else if (seg && seg.toolUseId) from = old.get('j' + seg.toolUseId);
+        else { const said = document.querySelector('[data-said="' + id + '"]:not([hidden])'); from = said && said.getBoundingClientRect(); }
+        ms = 650;
+      }
+      const opt = { duration: ms / speed, delay: wait / speed, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'backwards' };
+      if (!from) el.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { ...opt, duration: 300 / speed });
+      else {
+        const dx = from.left - now.left, dy = from.top - now.top;
+        if (Math.abs(dx) + Math.abs(dy) > 1) el.animate([{ transform: 'translate(' + dx + 'px,' + dy + 'px)' }, { transform: 'none' }], opt);
+      }
+    }
+  }
+
+  function detail(title, sub, body) {
+    const d = $('#detail');
+    d.querySelector('h1').textContent = title;
+    d.querySelector('p').textContent = sub;
+    d.querySelector('pre').textContent = body.length > 20000 ? body.slice(0, 20000) + '\n… (' + num(body.length - 20000) + ' more characters)' : body;
+    stop();
+    d.showModal();
+  }
+
+  // --- Playback ---
+  function go(to, forward) {
+    to = Math.max(0, Math.min(S.events.length - 1, to));
+    const animate = !!forward && to === step + 1;
+    step = to;
+    const e = S.events[step];
+    for (const s of talkSpans) { const off = !(s.from <= step && step < s.until); if (s.el.hidden !== off) s.el.hidden = off; }
+    const conv = $('#conv');
+    conv.scrollTop = conv.scrollHeight;
+    scene(e, animate);
+    document.querySelectorAll('.stair').forEach((el) => {
+      const n = Number(el.dataset.turn);
+      el.hidden = S.at.get(S.turns[n - 1]).request > step;
+      el.classList.toggle('cur', n === e.turn.n);
+    });
+    const stairs = $('#stairs'), cur = stairs.querySelector('.cur:not([hidden])');
+    if (cur) stairs.scrollTop = cur.offsetTop - stairs.offsetTop - stairs.clientHeight + cur.offsetHeight + 14;
+    describe(e);
+    let n = 0, all = 0, read = 0;
+    for (const v of S.events) { if (v.i > step) break; if (v.type === 'stop') { n++; all += v.turn.total; read += v.turn.read; } }
+    $('#totals').textContent = n ? n + ' requests, ' + short(all) + ' input tokens, ' + Math.round((read / all) * 100) + '% from cache' : '';
+    $('#seek').value = step;
+    $('#pos').textContent = 'Turn ' + e.turn.n + ' / ' + S.turns.length;
+  }
+
+  function describe(e) {
+    const x = e.turn;
+    const fresh = num(x.write + x.input);
+    let head = '', body = '';
+    if (e.type === 'prompt') {
+      const lead = S.prompts[x.prompt - 1].lead;
+      head = !lead || lead.kind === 'prompt' ? 'You sent a prompt' : 'Something came in';
+      body = x.old.length ? 'It joins the end of the conversation as a new block.' : 'Claude Code puts the tools, the system prompt and the project context in front of it.';
+    } else if (e.type === 'request') {
+      head = 'Turn ' + x.n + ': ' + (!x.old.length ? 'the first request goes out' : x.thread ? 'only the new blocks go out' : 'the whole conversation goes out again');
+      if (x.compact) body = 'First request after compaction. A summary replaces the old conversation.';
+      else if (!x.old.length) body = x.read ? 'Tools and system prompt come from the shared cache; the other ' + fresh + ' tokens are new.' : 'The cache is empty, so all ' + fresh + ' tokens are processed.';
+      else if (x.cold && x.cold.reason === 'ttl') body = 'After a ' + dur(x.cold.idle) + ' break the ' + (x.cold.ttl === '1h' ? '1-hour' : '5-minute') + ' cache has expired. Unchanged blocks are processed again too: ' + fresh + ' tokens.';
+      else if (x.cold) body = (x.cold.reason === 'model' ? 'The model changed and each model has its own cache, so the history is processed again: ' : 'The start of the request changed, so part of the history is processed again: ') + fresh + ' tokens.';
+      else if (x.fresh.some((s) => s.kind === 'steer')) body = 'Your mid-turn message goes out with the tool result, so Claude reads both together. New: ' + fresh + ' tokens.';
+      else if (x.thread) body = 'The API already holds the history (message thread). The model still reads all of it; new: ' + fresh + ' tokens.';
+      else body = 'The previous ' + x.old.length + ' blocks go along but come from cache. New: only ' + fresh + ' tokens.';
+    } else if (e.type === 'block') {
+      const b = e.block;
+      if (b.type === 'tool_use') { head = 'Claude asks for ' + b.name; body = 'tool_use only asks. Claude Code is what runs it.'; }
+      else if (b.type === 'text') { head = 'Claude is writing'; body = 'The text you see is the text block of the reply.'; }
+      else { head = 'Claude is thinking'; body = 'Thinking counts as output tokens too.'; }
+    } else if (e.type === 'stop') {
+      head = 'The reply and its usage are in';
+      body = x.stop === 'tool_use' ? 'stop_reason: tool_use, so the loop goes on. The reply joins the conversation as a new block.' : 'stop_reason: ' + (x.stop || 'none') + '. No tool calls left. Your turn.';
+    } else if (e.type === 'tool_start') { head = 'Running ' + e.tool.name; body = 'The work is on your machine now. Claude has no open request.'; }
+    else if (e.type === 'tool_end') { head = e.tool.name + (e.tool.isError ? ' failed' : ' finished'); body = 'The result joins the conversation as a tool_result block and goes out with the next request.'; }
+    else if (e.type === 'steer') { head = 'You added a message'; body = 'The loop goes on. Your message is queued for the next request.'; }
+    $('#now strong').textContent = head;
+    $('#now span').textContent = body;
+  }
+
+  const pace = { prompt: 2200, request: 3200, block: 1200, stop: 2600, tool_start: 1400, tool_end: 1500, steer: 2800 };
+  const icon = (d, label) => { $('#play path').setAttribute('d', d); $('#play').setAttribute('aria-label', label); };
+  function tick() {
+    timer = setTimeout(() => {
+      if (step >= S.events.length - 1) return stop();
+      go(step + 1, true);
+      tick();
+    }, pace[S.events[step].type] / Number($('#speed').value));
+  }
+  function play() { if (step >= S.events.length - 1) go(0); icon('M3 2h4v12H3zM9 2h4v12H9z', 'Pause'); tick(); }
+  function stop() { clearTimeout(timer); timer = null; icon('M4 2l10 6-10 6z', 'Play'); }
+  const nudge = (d) => { stop(); go(step + d, d > 0); };
+
+  $('#play').onclick = () => (timer ? stop() : play());
+  $('#prev').onclick = () => nudge(-1);
+  $('#next').onclick = () => nudge(1);
+  $('#seek').oninput = (e) => { stop(); go(Number(e.target.value)); };
+  $('#speed').onchange = () => { if (timer) { clearTimeout(timer); tick(); } };
+  $('#detail button').onclick = () => $('#detail').close();
+  $('#detail').onclick = (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); };
+  addEventListener('keydown', (e) => {
+    if ($('#detail').open || e.target.matches('select') || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === ' ' && !e.target.matches('button')) { e.preventDefault(); $('#play').click(); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); nudge(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); nudge(-1); }
+  });
+
+  async function openFile(f) {
+    if (!f) return;
+    if (load(await f.text())) go(S.events.length - 1);
+    else { stop(); $('#now strong').textContent = 'No Claude requests in this file'; $('#now span').textContent = 'Pick the .jsonl file of a session under ~/.claude/projects/.'; }
+  }
+  $('#open').onclick = () => $('#file').click();
+  $('#file').onchange = (e) => { openFile(e.target.files[0]); e.target.value = ''; };
+  addEventListener('dragover', (e) => { e.preventDefault(); $('#drop').hidden = false; });
+  addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('#drop').hidden = true; });
+  addEventListener('drop', (e) => { e.preventDefault(); $('#drop').hidden = true; openFile(e.dataTransfer.files[0]); });
+
+  load($('#data').textContent);
+  const at = /step=(\d+)/.exec(location.hash);
+  if (at) go(Number(at[1]));
+  else if (document.documentElement.dataset.start === 'end' || still) go(S.events.length - 1);
+  else { go(0); play(); }
+})();
+</script>
+</body>
+</html>
