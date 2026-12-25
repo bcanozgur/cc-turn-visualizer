@@ -5,3 +5,4 @@ out/
 .DS_Store
 # What other tools keep here
 .claude/
+AGENTS.md
