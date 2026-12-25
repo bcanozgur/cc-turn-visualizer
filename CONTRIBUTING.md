@@ -31,7 +31,7 @@ claude plugin validate --strict .
 claude plugin test .
 ```
 
-Both run in CI on Linux, macOS and Windows.
+Both run in CI on Linux and Windows.
 
 - **Add a test** for a behavior you change. `tests/turns.test.tsx` drives the mod through a mocked engine (`world(on, …)`), on the terminal and the desktop app alike, so most changes need no live session.
 - **Try it on both surfaces.** The terminal draws in whole cells and the desktop app in parts of one. What looks right on one can be off on the other.
