@@ -6,9 +6,9 @@
 
 You type one prompt, and Claude Code may talk to Claude ten times before it answers. This [mod](https://code.claude.com/docs/en/plugins/mods/overview) shows each of those turns as it happens: what goes to Claude, what comes back, what runs on your machine in between, and what fills your context window.
 
-<img src="docs/demo.gif" alt="A real session in the terminal: Claude fixes a bug and runs the tests while the pane beside the chat shows blocks moving between the Claude server, your machine and the queue, with a caption for each step" width="900">
+<img src="docs/demo.gif" alt="Claude fixes a bug and runs the tests, with the pane shown in the terminal and in the desktop app: first in Calm view, then in Dynamic view, where blocks move between the Claude server, your machine and the queue" width="900">
 
-*A real session in Dynamic view, slowed down a little, with captions added and one wait cut short. The tests are running when a second message is typed: it waits in the queue, then goes up to Claude with the test result on the next turn. The pane opens in a [calmer view](#calm-view-and-dynamic-view), where nothing flies.*
+*One task in the terminal and in the desktop app, side by side. The pane opens in [Calm view](#calm-view-and-dynamic-view) and switches to Dynamic view halfway. The tests are running when a second message is typed: it waits in the queue, then goes up to Claude with the test result on the next turn.*
 
 ## Install
 
