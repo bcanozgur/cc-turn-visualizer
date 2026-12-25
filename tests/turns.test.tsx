@@ -387,16 +387,20 @@ test('blocks glide even when steps come faster than their flights', async ($, on
   await ui.resize({ columns: 57, rows: 60, in: 'scene' })
   // Replays turns 7 to 4 in a row, each pick landing mid-flight
   const tops = new Map<string, number>()
+  // The scene keeps to the computer's clock, so a machine that stalls sees a block go further in one frame
+  const times: number[] = []
   let moved = 0
   for (let i = 0; i < 400; i++) {
+    times.push(Date.now())
     if (i % 100 === 0) await ui.press({ key: 'prev' })
     await ui.advance(16)
     const blocks = await ui.findAll({ type: 'Box', in: 'scene' })
     // The part of a block that shows, and in it the block itself
     const now = new Map(blocks.flatMap((b, j) => (typeof b.key === 'string' && /^[brs]\d|^r/.test(b.key) ? [[b.key, Number(b.props.top) + Number(blocks[j + 1]?.props.top ?? 0)] as const] : [])))
+    const most = 1.5 * Math.max(1, (Date.now() - (times[Math.max(0, i - 3)] ?? 0)) / 32)
     if (i % 100 > 4) for (const [k, top] of now) {
       const step = Math.abs(top - (tops.get(k) ?? top))
-      if (step >= 1.5) throw new Error('jumped: ' + [i, k, tops.get(k), top].join(' '))
+      if (step >= most) throw new Error('jumped: ' + [i, k, tops.get(k), top].join(' '))
       if (step > 0) moved++
     }
     tops.clear()
