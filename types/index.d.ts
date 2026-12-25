@@ -79,7 +79,7 @@ export type SceneProps = {
 }
 /** What a subagent was asked, what it did and what came of it, a line each. gave: empty while it works. */
 export type Report = { asked: string; did: string; gave: string; isRunning: boolean }
-/** A block at work, where the light goes that crosses it: rows from the top of the scene, and its color. */
+/** A block at work, where the light goes that it breathes with: rows from the top of the scene, and its color. */
 export type Light = { y: number; hue: string }
 export type AgentRow = { id: string; name: string; isRunning: boolean; note: string }
 export type View = Omit<SceneProps, 'slots' | 'isDesktop' | 'legend' | 'isFramed' | 'isCalm' | 'speed' | 'controls' | 'isQuiet' | 'room'> & { title: string; agents: AgentRow[]; report: Report | null; turn: number; turns: number; notice: string }

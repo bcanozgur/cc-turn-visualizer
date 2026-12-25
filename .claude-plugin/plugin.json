@@ -1,6 +1,6 @@
 {
   "name": "cc-turn-visualizer",
-  "version": "0.13.2",
+  "version": "0.14.0",
   "description": "Watch every turn live beside the chat: what goes to Claude, what comes back, what runs on your machine, and what fills the context window. Subagents included.",
   "author": {
     "name": "bcanozgur",

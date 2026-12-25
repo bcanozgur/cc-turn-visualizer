@@ -637,6 +637,31 @@ test('in the calm view nothing flies, and what is at work still shows it', async
   }
 })
 
+test('in the calm view borders never change, and only the row at work has a color', async ($, on) => {
+  const w = world(on, { [PATH]: demo })
+  w.kept.set('isCalm', true)
+  await $.session.start(start)
+  await w.clock.settle()
+  for (const surface of ['desktop', 'terminal'] as const) {
+    const ui = await $.ui.mount({ ...pane, surface })
+    await ui.resize({ columns: 57, rows: 60, in: 'scene' })
+    await ui.press({ key: 'prev' })
+    const [borders, colors] = [new Set<string>(), new Set<string>()]
+    for (let i = 0; i < 300; i++) {
+      await ui.advance(50)
+      const boxes = await ui.findAll({ type: 'Box', in: 'scene' })
+      const edges = boxes.filter(b => b.props.borderStyle)
+      edges.forEach(b => borders.add(b.props.borderStyle + ' ' + b.props.borderColor))
+      // The rows have keys; the context bar has none, and keeps its colors
+      for (const b of boxes) if (typeof b.key === 'string') for (const [, color, alpha] of JSON.stringify(b).matchAll(/"#(.{6})(..)?"/g)) if (alpha !== '00') colors.add('#' + color)
+    }
+    expect([...borders]).toEqual([surface === 'desktop' ? 'round #80808055' : 'round inactive'])
+    expect([...colors].filter(c => !['#8a8a86', '#808080'].includes(c))).toEqual(['#e76624'])
+    await ui.press({ key: 'live' })
+    await ui.unmount()
+  }
+})
+
 test('the calm view is remembered for sessions opened later, not for one that is open', async ($, on) => {
   const w = world(on, { [PATH]: demo })
   await $.session.start(start)

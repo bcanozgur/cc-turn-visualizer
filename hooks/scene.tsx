@@ -24,7 +24,7 @@ type Drawn = { rows: Spot[]; title: number; inTop: number; outTop: number; claud
 // Motion runs on time, not on frames: a late frame lands further along, never slower
 const FRAME = { terminal: 50, desktop: 32, soft: 80 } // ms; soft: a color that fades, a number that counts
 // Every frame makes the desktop app go through the whole pane, so none is drawn unless something is due to
-// look different. The light that crosses a block at work is a picture that moves by itself, laid under
+// look different. The light a block at work breathes with is a picture that moves by itself, laid under
 // the scene by the pane: see lights
 const TELL = { first: 1000, then: 10_000 } // ms between two looks at the clock, for rows that count: past a minute in tens of seconds
 const SPIN_STEP = { busy: 500, alone: 1000 } // the terminal's spinner, while Claude works and once it is done
@@ -40,6 +40,7 @@ const DRAIN = 1700 // ms the context bar takes to empty when a compaction folds 
 const HUE: Record<Source, string> = { setup: '#8a78ea', claude: '#e76624', tool: '#00a888', you: '#338ced' }
 const GRAY = '#8a8a86' // what is no source of its own: the past, a fold, the chart
 const DARK = '#161616'
+const ACCENT = HUE.claude // the one color of the calm view's rows: it marks what is at work
 const hueOf = (k: Row['kind']): string => (k === 'past' || k === 'more' ? GRAY : HUE[k])
 
 const num = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g, ',')
@@ -383,7 +384,7 @@ function pass(m: Machine, least: number): void {
 }
 
 // What only fades or counts, and moves nothing
-const isSoft = (k: string): boolean => /^(n\.(c|over|sleep|edge|read|wrote|bar)\b|[hlf]\.)/.test(k)
+const isSoft = (k: string): boolean => /^(n\.(c|over|sleep|edge|read|wrote|bar)\b|[lf]\.)/.test(k)
 
 /** How long until the scene has something new to show (ms of its clock). Infinity: not before it gets new props. */
 export function dueIn(m: Machine, isStill: boolean): number {
@@ -495,11 +496,6 @@ function place(m: Machine, drawn: Drawn, step: Step, size: Metrics, isReduced: b
     ways.forEach((w, i) => { w.at = (isSending ? 260 : 0) + Math.min(i, 5) * STAGGER })
     for (const [k, at] of departures(ways, under, size.row)) waits.set(k, at)
   }
-  // In the calm view a new row glows for a moment instead
-  const had = new Set(m.shown?.rows.map(r => r.k))
-  if (m.isCalm && !isFirst && !isReduced) for (const r of drawn.rows) if (!had.has(r.k) && r.kind !== 'more') {
-    m.tweens.set('h.' + r.k, { a: 1, b: 0, at: m.now, ms: GLOW, isTurned: false, isFlight: false })
-  }
   for (const { r, from, zone, isFlight, isFlying, top, goal } of moves) {
     const wait = waits.get(r.k) ?? 0
     if (isFlying && zone && isBelow(zone) !== isBelow(r.zone)) m.trips.set(r.k, !isBelow(r.zone))
@@ -538,7 +534,6 @@ const FOLD = 420
 const FALL = 1900 // ms from the highest block down to the summary, while Claude compacts
 const DRIP = 400 // between one piece and the next
 const SPARE = 10_000 // ms an empty line may stand in the calm view
-const GLOW = 900 // ms a new row of the calm view stands out
 const SLEEP_AFTER = 1500 // before a pane with nothing to do turns gray
 const AXIS = 5 // columns the chart leaves for its figures
 const FLASH = 700 // how long the note's border glows when it turns to another block
@@ -667,7 +662,7 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
   // 1 as a block lands from another box, down to 0 as it cools. What it came out of glows with it
   const sources = new Set(rows.filter(r => r.isMoving && r.from).map(r => r.from))
   const heatOf = (k: string): number => {
-    if (isCalm) return at('h.' + k, 0) * 0.4
+    if (isCalm) return 0
     if (sources.has(k)) return 0.6
     const t = m.trips.has(k) ? m.tweens.get(k) : undefined
     return t && m.now >= t.at + t.ms ? Math.max(0, 1 - (m.now - t.at - t.ms) / LAND) : 0
@@ -697,20 +692,20 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
     return [top, end]
   }
   // Once nothing is under way, what Claude read and wrote last fades: a record, not work at hand
-  const over = !step.isOver ? 0 : isDesktop && !surface.isMotionReduced ? Math.min(1, at('n.over', 0)) : 1
-  aim(m, 'n.over', step.isOver ? 1 : 0, 0, 0, surface.isMotionReduced ? 0 : 700)
+  const over = !step.isOver || isCalm ? 0 : isDesktop && !surface.isMotionReduced ? Math.min(1, at('n.over', 0)) : 1
+  // The calm view leaves all that out: there nothing dims or lights up but the row at work
+  aim(m, 'n.over', step.isOver && !isCalm ? 1 : 0, 0, 0, surface.isMotionReduced ? 0 : 700)
   // With nothing left to do and nothing running on its own, the whole pane steps back into gray. It
   // waits a moment, so the reply can be read as it lands, and is back at once when something starts
-  const isAsleep = !!step.isIdle && props.isQuiet && !props.fromStart && moment === props.steps[props.steps.length - 1]
+  const isAsleep = !isCalm && !!step.isIdle && props.isQuiet && !props.fromStart && moment === props.steps[props.steps.length - 1]
   aim(m, 'n.sleep', isAsleep ? 1 : 0, 0, isAsleep && !surface.isMotionReduced ? SLEEP_AFTER : 0, surface.isMotionReduced ? 0 : isAsleep ? 900 : 250)
   const sleep = at('n.sleep', 0)
   // How a text looks: bright, dim, or fainter still. The terminal has no third step
   const tone = (isDim: boolean, isFaint: boolean) => (isFaint && isDesktop ? { color: FAINT } : { dimColor: isDim || isFaint })
-  const concern = concernOf(step, held)
+  const concern = isCalm ? null : concernOf(step, held)
   const block = (r: Spot & Placed | (Placed & { zone?: undefined })) => {
     const [top, end] = windowOf(r)
     if (end - top < (isDesktop ? 0.05 : 1)) return null
-    const hue = hueOf(r.kind)
     const ink = r.isMoving ? DARK : undefined // on the way a block is solid, so it covers what it passes over
     const isOver = m.over === r.k
     const isUp = r.isDue ? m.trips.get(r.k) : undefined
@@ -728,11 +723,13 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
     const isLit = isOn(r)
     aim(m, 'l.' + r.k, isLit ? 1 : 0, 0, 0, surface.isMotionReduced ? 0 : 280)
     const work = r.isMoving ? 0 : at('l.' + r.k, 0)
+    const hue = !isCalm ? hueOf(r.kind) : isLit || work > 0.01 ? ACCENT : GRAY
+    const isPlain = isCalm && !isLit // no stripe, no fill, no bold
     if (!isDesktop) {
       return (
         <Box key={r.k} position="absolute" top={r.y} left={size.inset} width={inner} height={1} columnGap={1} backgroundColor={r.isMoving ? hue : isOver || isLit ? 'userMessageBackground' : undefined}>
-          <Box flexShrink={0}><Text color={isFaint ? 'inactive' : hue}>{isLit && !r.isMoving ? (SPIN[Math.floor(m.now / SPIN_STEP.busy) % SPIN.length] ?? '●') : r.kind === 'more' ? ' ' : heat > 0 || light >= 0 ? '█' : rest || isFaint ? '▏' : '▌'}</Text></Box>
-          <Box flexShrink={0}><Text color={ink} weight={r.kind === 'more' || rest || isFaint ? 'regular' : 'semibold'} dimColor={r.kind === 'more' || rest > 0 || isFaint}>{label}</Text></Box>
+          <Box flexShrink={0}><Text color={isFaint ? 'inactive' : hue}>{isLit && !r.isMoving ? (SPIN[Math.floor(m.now / SPIN_STEP.busy) % SPIN.length] ?? '●') : r.kind === 'more' || isPlain ? ' ' : heat > 0 || light >= 0 ? '█' : rest || isFaint ? '▏' : '▌'}</Text></Box>
+          <Box flexShrink={0}><Text color={ink} weight={r.kind === 'more' || isPlain || rest || isFaint ? 'regular' : 'semibold'} dimColor={r.kind === 'more' || rest > 0 || isFaint}>{label}</Text></Box>
           <Box flexGrow={1} flexShrink={1} overflow="hidden"><Text color={ink} dimColor={!ink && !isLit} wrap="truncate-end">{r.detail}</Text></Box>
           <Box flexShrink={0}><Text color={ink} dimColor={!ink && !isLit}>{right}</Text></Box>
         </Box>
@@ -742,11 +739,11 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
     return (
       <Box key={r.k} position="absolute" top={top} left={size.inset} width={inner * at('x.' + r.k, 1)} height={end - top} overflow="hidden">
         {r.kind === 'more' ? <Box position="absolute" top={0} left={1} width={inner - 1} height={size.row} alignItems="center"><Text {...tone(true, isFaint)}>{label}</Text></Box> : (
-          <Box position="absolute" top={r.y - top} left={0} width={inner} height={size.row} overflow="hidden" alignItems="center" columnGap={0.8} paddingLeft={1.1} paddingRight={0.8} backgroundColor={r.isMoving ? hue : blend(hue, GRAY, gray) + hex(Math.max(isOver ? 77 : 0, mix(41 - 27 * rest, 16, gray) + heat * 130, mix(0, 112, work)))}>
-            <Box position="absolute" top={0} left={0} width={mix(0.4, 0.6, work)} height="100%" backgroundColor={blend(hue, GRAY, gray) + hex(mix(255 - 165 * rest, 90, gray))} />
-            {light >= 0 && <Box position="absolute" top={0} left={mix(-inner * 0.3, inner, light)} width={inner * 0.3} height="100%" backgroundColor={hue + hex(mix(46, 68, work))} />}
-            {/* Relative, so that the light passes behind the text */}
-            <Box position="relative" flexShrink={0}><Text {...(ink ? { color: ink } : tone(rest > 0.5, isFaint))} weight="semibold">{label}</Text></Box>
+          <Box position="absolute" top={r.y - top} left={0} width={inner} height={size.row} overflow="hidden" alignItems="center" columnGap={0.8} paddingLeft={1.1} paddingRight={0.8} backgroundColor={r.isMoving ? hue : blend(hue, GRAY, gray) + hex(isCalm ? Math.max(isOver ? 40 : 0, 56 * work) : Math.max(isOver ? 77 : 0, mix(41 - 27 * rest, 16, gray) + heat * 130, mix(0, 112, work)))}>
+            <Box position="absolute" top={0} left={0} width={mix(0.4, 0.6, work)} height="100%" backgroundColor={blend(hue, GRAY, gray) + hex(isCalm ? 255 * work : mix(255 - 165 * rest, 90, gray))} />
+            {light >= 0 && <Box position="absolute" top={0} left={0} width={inner} height="100%" backgroundColor={hue + hex(mix(46, 68, work) * Math.sin(Math.PI * light))} />}
+            {/* Relative, so that the light stays behind the text */}
+            <Box position="relative" flexShrink={0}><Text {...(ink ? { color: ink } : tone(rest > 0.5, isFaint))} weight={isPlain ? 'regular' : 'semibold'}>{label}</Text></Box>
             <Box position="relative" flexGrow={1} flexShrink={1} width={0} overflow="hidden"><Text {...(ink ? { color: ink } : tone(work < 0.5, isFaint))} wrap="truncate-end">{r.detail}</Text></Box>
             <Box position="relative" flexShrink={0}><Text {...(ink ? { color: ink } : tone(!isLit, isFaint))} tabular>{right}</Text></Box>
           </Box>
@@ -793,7 +790,9 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
   const shade = (t: number): string | undefined => (isDesktop && t > 0.01 ? '#808080' + hex(16 * t) : undefined)
   // The box the turn is in now has a thick border. The terminal has a heavy line for it; the
   // desktop app draws one width only, so there four lines part until they make a thick one
-  const frame = (box: 'claude' | Box, at: [number, number], isOn: boolean, hue: string, isAtWork = false) => {
+  // In the calm view every border stays thin and gray
+  const frame = (box: 'claude' | Box, at: [number, number], isBusy: boolean, hue: string, isHeavy = false) => {
+    const [isOn, isAtWork] = [isBusy && !isCalm, isHeavy && !isCalm]
     const color = isOn ? hue : isDesktop ? '#808080' + hex(mix(85, 48, sleep)) : 'inactive'
     if (!isDesktop) return <Box position="absolute" top={at[0]} left={0} width={cols} height={at[1]} borderStyle={isAtWork ? 'bold' : 'round'} borderColor={color} borderDimColor={sleep > 0.5 && !isOn ? true : undefined} />
     aim(m, 'n.edge.' + box, isAtWork ? 1 : 0, undefined, 0, surface.isMotionReduced ? 0 : 260)
@@ -889,11 +888,11 @@ const Scene: ClientModule<SceneProps, State> = (props, surface: ClientSurface<St
       </Box>
     </Box>
   )
-  // The pane lays a moving light under every block at work, on the desktop app. It learns where they
+  // The pane lays a breathing light under every block at work, on the desktop app. It learns where they
   // are once they rest there; one on its way has none
   const isResting = !BOXES.some(box => { const t = m.tweens.get('n.' + box); return !!t && m.now < t.at + t.ms }) && !leaving.length
   const rests = (r: Spot & Placed): boolean => { const t = m.tweens.get(r.k); return !r.isDue && isInside(r) && (!t || m.now >= t.at + t.ms) }
-  const lights: Light[] = !isDesktop || surface.isMotionReduced || !isResting ? [] : rows.filter(r => isOn(r) && r.kind !== 'past' && r.kind !== 'more' && rests(r)).map(r => ({ y: Math.round((size.head + r.y) * 100) / 100, hue: hueOf(r.kind) }))
+  const lights: Light[] = !isDesktop || surface.isMotionReduced || !isResting ? [] : rows.filter(r => isOn(r) && r.kind !== 'past' && r.kind !== 'more' && rests(r)).map(r => ({ y: Math.round((size.head + r.y) * 100) / 100, hue: isCalm ? ACCENT : hueOf(r.kind) }))
   const lit = JSON.stringify(lights)
   if (isDesktop && lit !== m.lit) { m.lit = lit; surface.post({ lights }) }
   m.drawnAt = m.now

@@ -23,17 +23,16 @@ const SPEEDS = [1, 2, 4, 0.5]
 // is open already goes on with its own
 const isCalm = atom({ plugin: 'cc-turn-visualizer', key: 'isCalm' } as const, null as boolean | null, { shape: 'calm-1' })
 const VIEWS = {
-  calm: { name: 'Calm view', about: 'Blocks stay in place. Each box sums up what it holds, and only what is at work moves.' },
+  calm: { name: 'Calm view', about: 'Blocks stay in place. Each box sums up what it holds, and only what is at work has a color.' },
   dynamic: { name: 'Dynamic view', about: 'Blocks travel between the boxes, step by step, as Claude and your machine work.' },
 }
-// The blocks at work, as the scene of the desktop app last told them. A light crosses each: a picture
-// that moves by itself, so the app draws nothing else anew while it does. It goes in steps, as twenty
-// frames a second cost a third of sixty
+// The blocks at work, as the scene of the desktop app last told them. Each breathes in its place: a
+// picture that moves by itself, so the app draws nothing else anew while it does. It goes in steps, as
+// ten frames a second are enough for a change this small
 const lights = atom({ plugin: 'cc-turn-visualizer', key: 'lights' } as const, [] as Light[], { shape: 'lights-1' })
-const LIGHT = { ms: 1500, busy: 3000, alone: 8000, steps: 30 } // alone: what runs once Claude is done can go on for hours
+const LIGHT = { busy: 2600, alone: 5200, deep: 0.34, steps: 12 } // ms of one breath; alone: what runs once Claude is done can go on for hours
 function lightOf(hue: string, every: number): string {
-  const end = ((LIGHT.ms / every) * 100).toFixed(2)
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="60" viewBox="0 0 1000 10" preserveAspectRatio="none"><style>@keyframes go{0%{transform:translateX(-300px)}${end}%,100%{transform:translateX(1000px)}}rect{animation:go ${every}ms steps(${LIGHT.steps}) infinite}</style><rect width="300" height="10" fill="${hue}" fill-opacity="0.5"/></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="4000" height="60" viewBox="0 0 1000 10" preserveAspectRatio="none"><style>@keyframes breathe{from{opacity:0}to{opacity:${LIGHT.deep}}}rect{animation:breathe ${every / 2}ms steps(${LIGHT.steps}) infinite alternate}</style><rect width="1000" height="10" fill="${hue}"/></svg>`
 }
 function isLights(x: unknown): x is Light[] {
   return Array.isArray(x) && x.every(l => typeof l?.y === 'number' && /^#[0-9a-f]{6}$/.test(l?.hue))
@@ -342,7 +341,7 @@ export const register: Register = on => {
     const other = act('view', 'c', (calm ? VIEWS.dynamic : VIEWS.calm).name, () => changeView($))
     const gap = gapOf(isDesktop, isFramed)
     const isQuiet = !working.length && !v.background?.length && !v.queue.length
-    const isAsleep = isQuiet && p.agent === null && p.turn === null && !!last?.isIdle
+    const isAsleep = !calm && isQuiet && p.agent === null && p.turn === null && !!last?.isIdle
     const facts = !report ? [] : [['Asked', report.asked], [report.isRunning ? 'Doing' : 'Did', report.did], ['Gave back', report.gave]].filter(([, text]) => text)
     const lines = rows < 60 ? 1 : 2 // of each fact
     const canDraw = e.surface === 'terminal' || isDesktop // elsewhere there is no scene, in either view

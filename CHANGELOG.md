@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0 · 2026-12-25
+
+**Changed**
+
+- **Calm view is calmer.** Only the row at work has a color; every other row is plain text. The borders stay thin and gray, and nothing fades or lights up as the turn goes on. The context bar keeps its colors.
+- **A block at work breathes in its place** on the desktop app, in both views, instead of a light running through it from left to right. What still runs once Claude is done breathes more slowly.
+
+**Docs**
+
+- New pictures of Calm view, and a new demo that shows both views in the terminal and on the desktop app.
+
 ## 0.13.2 · 2026-12-24
 
 First public release.

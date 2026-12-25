@@ -2,7 +2,7 @@
 
 **Watch every turn of Claude Code travel to Claude and back, live, beside your chat.**
 
-[![CI](https://github.com/bcanozgur/cc-turn-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/bcanozgur/cc-turn-visualizer/actions/workflows/ci.yml) [![Claude Code mod](https://img.shields.io/badge/Claude_Code-mod-d97757)](https://code.claude.com/docs/en/plugins/mods/overview) [![Version](https://img.shields.io/badge/version-0.13.2-2c84db)](CHANGELOG.md) [![License: MIT](https://img.shields.io/badge/license-MIT-3fa877)](LICENSE)
+[![CI](https://github.com/bcanozgur/cc-turn-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/bcanozgur/cc-turn-visualizer/actions/workflows/ci.yml) [![Claude Code mod](https://img.shields.io/badge/Claude_Code-mod-d97757)](https://code.claude.com/docs/en/plugins/mods/overview) [![Version](https://img.shields.io/badge/version-0.14.0-2c84db)](CHANGELOG.md) [![License: MIT](https://img.shields.io/badge/license-MIT-3fa877)](LICENSE)
 
 You type one prompt, and Claude Code may talk to Claude ten times before it answers. This [mod](https://code.claude.com/docs/en/plugins/mods/overview) shows each of those turns as it happens: what goes to Claude, what comes back, what runs on your machine in between, and what fills your context window.
 
@@ -45,15 +45,15 @@ The same pane sits in the side panel, in light and dark.
 4. **Your machine works.** Claude only asks for a tool. The call drops into your machine's box, runs there with a clock, and turns into a tool result.
 5. **The next turn starts.** The reply and the results go up together, and the loop goes on until Claude asks for no more tools.
 
-The box the turn is in has a thick border: orange while Claude reads and writes, green while a tool runs. A block that changes boxes says where it is going (`↑ to Claude`, `↓ to your machine`), slides in under the title of the next box and glows as it lands.
+In Dynamic view, the box the turn is in has a thick border: orange while Claude reads and writes, green while a tool runs. A block that changes boxes says where it is going (`↑ to Claude`, `↓ to your machine`), slides in under the title of the next box and glows as it lands.
 
-Every part builds up from the bottom: the newest block is right under the title, and what is done moves down. Three shades tell what the moment is about:
+Every part builds up from the bottom: the newest block is right under the title, and what is done moves down. In Dynamic view, three shades tell what the moment is about:
 
-- **Deep, with a light running through:** at work right now.
+- **Deep, and slowly breathing:** at work right now.
 - **In its own color:** what that work came out of, such as the "Tool use" that asked for the running tool, or the result that announced a script still going.
 - **Faint:** everything else.
 
-When the turn is over, the blocks in Claude's box fade and its titles turn to "Last read" and "Last wrote": a record of the last turn, nothing at work. The same goes for a turn you stopped or a request that failed, and the top line says which it was. If nothing runs on its own either, no subagent and no background work, the whole pane steps back into gray until something starts.
+When the turn is over, the titles in Claude's box turn to "Last read" and "Last wrote": a record of the last turn, nothing at work. In Dynamic view its blocks fade as well. The same goes for a turn you stopped or a request that failed, and the top line says which it was. If nothing runs on its own either, no subagent and no background work, Dynamic view steps back into gray until something starts.
 
 Open an old session with `--resume` or `/resume` and the pane shows where it stood. A turn that was cut off when Claude Code closed says so, and work that ended with that run is not shown as running.
 
@@ -77,22 +77,23 @@ Point at the summary to read how it begins.
 | --- | --- |
 | **Claude server** | What Claude reads this turn and what it writes, with the token count of each. |
 | **Your machine** | The tools running now and the results that go out next. Folds to one line when idle. |
-| **Background** | Shell commands, scripts, monitors and subagents that go on by themselves, each with a clock and the same light as any work under way. When one ends, its notice moves to the queue. Shown once a session has had any. |
+| **Background** | Shell commands, scripts, monitors and subagents that go on by themselves, each with a clock and marked like any work under way. When one ends, its notice moves to the queue. Shown once a session has had any. |
 | **Queue** | Messages you sent while Claude was working, and how long they have waited. Folds when empty. |
-| **What is inside** | Point at any block to read what it holds, in plain words: `(dispatched #117)` reads "It runs on its own as script #117". Otherwise it follows what is happening now, and its border lights up in the color of each new block. |
+| **What is inside** | Point at any block to read what it holds, in plain words: `(dispatched #117)` reads "It runs on its own as script #117". Otherwise it follows what is happening now, and in Dynamic view its border lights up in the color of each new block. |
 | **New tokens per turn** | What each turn added, against two lines at round figures. A tall bar is a turn that read a lot, or one whose cache had expired. One far above the rest is drawn cut through (`▲` in the terminal), so it does not flatten the others; point at it for its figure. |
 | **Context window** | How full it is, split into setup, Claude, tool results and you, with a mark where auto-compact runs. |
 
 The last three keep to the foot of the pane, so they stay put while the boxes open and fold. The list of subagents and the buttons sit right below "What is inside". A terminal with fewer than 46 rows for the pane draws the lower part without its boxes.
 
-Colors mean the same everywhere: purple is setup, orange is Claude, green is tool results, blue is you.
+Purple is setup, orange is Claude, green is tool results, blue is you: in the context bar, and on the blocks of Dynamic view.
 
 ### Calm view and Dynamic view
 
 The pane opens in **Calm view**. The boxes stay as they are, and nothing flies between them:
 
 - **Each box sums up what it holds** in a row or two: "Tool results, 3 from Read, Bash", "Running 2 tools".
-- **What is at work still shows it**, with the light running through its row (a spinner in the terminal) and the thick border around its box.
+- **Only what is at work has a color.** Its row is orange and slowly breathes (in the terminal it has a small spinner). Every other row is plain text.
+- **Nothing else lights up or fades.** The borders stay thin and gray, whatever happens inside them.
 - **Steps that come and go in a blink are left out.** The pane shows where things stand now.
 
 <img src="docs/calm.png" alt="Calm view in the terminal: a command runs on your machine, a script and a subagent go on in the background, and each box sums up what it holds in a row or two" width="900">
